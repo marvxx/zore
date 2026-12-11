@@ -231,15 +231,21 @@
   const cam = { on: false, stream: null, o: null, a: null, b: 90, g: 0, vx: 0, vy: 1, raf: 0, off: 0, fov: 67 };
   try { const s = JSON.parse(localStorage.getItem('zore-cam')); if (s) { cam.off = +s.off || 0; cam.fov = +s.fov || 67; } } catch (e) { }
   const saveCam = () => { try { localStorage.setItem('zore-cam', JSON.stringify({ off: cam.off, fov: cam.fov })); } catch (e) { } };
+  // Pohyb sleduje gyroskop (plynulé alpha/beta/gamma), kompas len pomaly dolaďuje smer severu.
   function onCamOrient(e) {
-    let head = null; // kam mieri vrch zariadenia (magneticky), ako pri kompase
-    if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) head = e.webkitCompassHeading;
-    else if (e.absolute && e.alpha != null) head = 360 - e.alpha;
-    if (head == null || e.beta == null || e.gamma == null) return;
-    const h = (head + Astro.declination(st.loc.lat, st.loc.lon) + cam.off + 720) % 360;
-    cam.vx = cam.vx * 0.75 + Math.sin(h * RAD) * 0.25; cam.vy = cam.vy * 0.75 + Math.cos(h * RAD) * 0.25;
-    cam.b = cam.b * 0.7 + e.beta * 0.3; cam.g = Math.abs(e.gamma - cam.g) > 60 ? e.gamma : cam.g * 0.7 + e.gamma * 0.3;
-    cam.a = (360 - Math.atan2(cam.vx, cam.vy) / RAD + 360) % 360; // alfa voči zemepisnému severu
+    if (e.alpha == null || e.beta == null || e.gamma == null) return;
+    const wch = e.webkitCompassHeading;
+    if (wch != null && !isNaN(wch)) { // iOS: alpha je relatívne, sever berieme z kompasu
+      const m = matrix(e.alpha, e.beta, e.gamma);
+      const flat = Math.abs(m[8]) > 0.8; // displej hore/dole → kompas ukazuje smer vrchu mobilu, inak smer kamery
+      const az = (flat ? Math.atan2(m[1], m[4]) : Math.atan2(-m[2], -m[5])) / RAD;
+      const k = wch - az, g = cam.kn < 20 ? 0.3 : 0.03; cam.kn++;
+      cam.kx = cam.kx * (1 - g) + Math.sin(k * RAD) * g; cam.ky = cam.ky * (1 - g) + Math.cos(k * RAD) * g;
+      cam.k = Math.atan2(cam.kx, cam.ky) / RAD;
+    } else if (e.absolute || e.type === 'deviceorientationabsolute') cam.k = 0; // Android: alpha je voči severu
+    else return;
+    cam.a = e.alpha - cam.k - Astro.declination(st.loc.lat, st.loc.lon) - cam.off;
+    cam.b = e.beta; cam.g = e.gamma;
     if (!cam.raf) cam.raf = requestAnimationFrame(() => { cam.raf = 0; drawCam(); });
   }
   // rotačná matica zariadenie → svet (x východ, y sever, z hore), W3C DeviceOrientation (Z-X'-Y'')
@@ -325,7 +331,7 @@
     } catch (e) { alert('Kameru sa nepodarilo zapnúť (' + e.name + '). Povoľte prístup ku kamere v nastaveniach.'); return; }
     const v = $('#camv'); v.srcObject = cam.stream; v.play().catch(() => { });
     $('#cam').hidden = false; document.body.classList.add('camopen');
-    cam.on = true; cam.a = null; cam.vx = 0; cam.vy = 1;
+    cam.on = true; cam.a = null; cam.kn = 0; cam.kx = 0; cam.ky = 1; cam.k = 0;
     window.addEventListener(EVT, onCamOrient);
     drawCam();
     setTimeout(() => { if (cam.on && cam.a == null) $('#caminfo').textContent = 'Toto zariadenie neposiela kompas – kamera funguje len na mobile.'; }, 2500);
