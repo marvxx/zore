@@ -33,6 +33,7 @@
     }
     $('#time').max = Math.round((st.d1 - st.d0) / 6e4) - 1;
     $('#time').value = st.min;
+    const ct = document.getElementById('camtime'); if (ct) { ct.max = $('#time').max; ct.value = st.min; }
     draw();
   }
   function compute() {
@@ -226,9 +227,129 @@
     setTimeout(() => { if (st.compassOn && !lastEvt) $('#heading').textContent = 'Toto zariadenie kompas neposiela (funguje na mobile).'; }, 2500);
   }
 
+  // ---------------- kamera s dráhou Slnka (rozšírená realita) ----------------
+  const cam = { on: false, stream: null, o: null, a: null, b: 90, g: 0, vx: 0, vy: 1, raf: 0, off: 0, fov: 67 };
+  try { const s = JSON.parse(localStorage.getItem('zore-cam')); if (s) { cam.off = +s.off || 0; cam.fov = +s.fov || 67; } } catch (e) { }
+  const saveCam = () => { try { localStorage.setItem('zore-cam', JSON.stringify({ off: cam.off, fov: cam.fov })); } catch (e) { } };
+  function onCamOrient(e) {
+    let head = null; // kam mieri vrch zariadenia (magneticky), ako pri kompase
+    if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) head = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha != null) head = 360 - e.alpha;
+    if (head == null || e.beta == null || e.gamma == null) return;
+    const h = (head + Astro.declination(st.loc.lat, st.loc.lon) + cam.off + 720) % 360;
+    cam.vx = cam.vx * 0.75 + Math.sin(h * RAD) * 0.25; cam.vy = cam.vy * 0.75 + Math.cos(h * RAD) * 0.25;
+    cam.b = cam.b * 0.7 + e.beta * 0.3; cam.g = Math.abs(e.gamma - cam.g) > 60 ? e.gamma : cam.g * 0.7 + e.gamma * 0.3;
+    cam.a = (360 - Math.atan2(cam.vx, cam.vy) / RAD + 360) % 360; // alfa voči zemepisnému severu
+    if (!cam.raf) cam.raf = requestAnimationFrame(() => { cam.raf = 0; drawCam(); });
+  }
+  // rotačná matica zariadenie → svet (x východ, y sever, z hore), W3C DeviceOrientation (Z-X'-Y'')
+  function matrix(a, b, g) {
+    const cA = Math.cos(a * RAD), sA = Math.sin(a * RAD), cB = Math.cos(b * RAD), sB = Math.sin(b * RAD), cG = Math.cos(g * RAD), sG = Math.sin(g * RAD);
+    return [cA * cG - sA * sB * sG, -cB * sA, cG * sA * sB + cA * sG,
+      cG * sA + cA * sB * sG, cA * cB, sA * sG - cA * cG * sB,
+      -cB * sG, sB, cB * cG];
+  }
+  function drawCam() {
+    const svg = $('#camsvg'), W = window.innerWidth, H = window.innerHeight;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    if (cam.a == null) { svg.innerHTML = ''; $('#caminfo').textContent = 'Čakám na kompas… pohnite mobilom.'; return; }
+    const m = matrix(cam.a, cam.b, cam.g), v = $('#camv');
+    const vw = v.videoWidth || 1080, vh = v.videoHeight || 1920, s = Math.max(W / vw, H / vh);
+    const f = Math.max(vw, vh) * s / 2 / Math.tan(cam.fov / 2 * RAD);
+    const so = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * RAD;
+    // smer na oblohe → bod na obrazovke (null = za chrbtom)
+    const P = (az, alt) => {
+      const wx = Math.sin(az * RAD) * Math.cos(alt * RAD), wy = Math.cos(az * RAD) * Math.cos(alt * RAD), wz = Math.sin(alt * RAD);
+      let dx = m[0] * wx + m[3] * wy + m[6] * wz, dy = m[1] * wx + m[4] * wy + m[7] * wz;
+      const dz = m[2] * wx + m[5] * wy + m[8] * wz;
+      if (dz > -0.08) return null;
+      [dx, dy] = [dx * Math.cos(so) + dy * Math.sin(so), -dx * Math.sin(so) + dy * Math.cos(so)];
+      const x = W / 2 + dx / -dz * f, y = H / 2 - dy / -dz * f;
+      return Math.abs(x - W / 2) > W * 1.5 || Math.abs(y - H / 2) > H * 1.5 ? null : [x, y];
+    };
+    const T = (x, y, t, c, size = 14, w = 600, anchor = 'middle') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${c}" font-size="${size}" font-weight="${w}" text-anchor="${anchor}" style="paint-order:stroke;stroke:rgba(0,0,0,.75);stroke-width:4px">${esc(t)}</text>`;
+    const path = (pts, attrs) => { let out = '', cur = []; pts.forEach(p => { if (p) cur.push(p.map(v => v.toFixed(1)).join(',')); else { if (cur.length > 1) out += `<polyline points="${cur.join(' ')}" fill="none" ${attrs}/>`; cur = []; } }); if (cur.length > 1) out += `<polyline points="${cur.join(' ')}" fill="none" ${attrs}/>`; return out; };
+    const D = st.data, { lat, lon } = st.loc;
+    let o = '';
+    // obzor + svetové strany
+    const hz = []; for (let az = 0; az <= 360; az += 2) hz.push(P(az, 0));
+    o += path(hz, 'stroke="rgba(255,255,255,.75)" stroke-width="1.5" stroke-dasharray="6 6"');
+    for (let az = 0; az < 360; az += 15) {
+      const p = P(az, 0); if (!p) continue;
+      const big = az % 90 === 0, lab = { 0: 'S', 90: 'V', 180: 'J', 270: 'Z' }[az] || (az % 45 === 0 ? dirName(az) : az + '°');
+      o += `<line x1="${p[0]}" y1="${p[1] - (big ? 12 : 6)}" x2="${p[0]}" y2="${p[1] + (big ? 12 : 6)}" stroke="#fff" stroke-width="${big ? 2.5 : 1.2}"/>` + T(p[0], p[1] + (big ? 32 : 24), lab, az === 0 ? '#ff9b8e' : '#fff', big ? 18 : 12, big ? 800 : 500);
+    }
+    // výška 10° a 20° nad obzorom (pomôcka na odhad kopcov)
+    [10, 20].forEach(h => { const l = []; for (let az = 0; az <= 360; az += 3) l.push(P(az, h)); o += path(l, 'stroke="rgba(255,255,255,.25)" stroke-width="1" stroke-dasharray="2 8"'); });
+    // dráha Mesiaca
+    o += path(D.moonPath.map(p => p.alt > -1 ? P(p.az, p.alt) : null), 'stroke="#e6e9f2" stroke-width="2.5" stroke-dasharray="2 8" stroke-linecap="round"');
+    // dráha Slnka
+    o += path(D.sunPath.map(p => p.alt > -1 ? P(p.az, p.alt) : null), 'stroke="rgba(0,0,0,.45)" stroke-width="8" stroke-linecap="round"');
+    o += path(D.sunPath.map(p => p.alt > -1 ? P(p.az, p.alt) : null), 'stroke="#ffcc66" stroke-width="4" stroke-linecap="round"');
+    D.sunPath.filter(p => p.alt > 0.5 && new Date(p.t).getMinutes() === 0).forEach(p => {
+      const q = P(p.az, p.alt); if (!q) return;
+      o += `<circle cx="${q[0]}" cy="${q[1]}" r="5" fill="#1a1208" stroke="#ffcc66" stroke-width="2"/>` + T(q[0], q[1] - 12, new Date(p.t).getHours() + ' h', '#ffe2a8', 13);
+    });
+    const mark = (ms, body, col, label) => { if (!ms) return; const c = (body === 'moon' ? Astro.moon : Astro.sun)(ms, lat, lon), q = P(c.az, 0); if (!q) return;
+      o += `<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="none" stroke="${col}" stroke-width="3"/><line x1="${q[0]}" y1="${q[1] + 9}" x2="${q[0]}" y2="${q[1] + (body === 'moon' ? 70 : 46)}" stroke="${col}" stroke-width="1.5"/>` + T(q[0], q[1] + (body === 'moon' ? 86 : 62), label, col, 16, 800); };
+    mark(D.rise, 'sun', '#ffab6b', '↑ ' + fmt(D.rise)); mark(D.set, 'sun', '#ff6f86', '↓ ' + fmt(D.set));
+    mark(D.mrise, 'moon', '#e6e9f2', '☾ ↑ ' + fmt(D.mrise)); mark(D.mset, 'moon', '#c4cad8', '☾ ↓ ' + fmt(D.mset));
+    // poloha v zvolenom čase
+    const t = st.d0 + st.min * 6e4, sn = Astro.sun(t, lat, lon), mn = Astro.moon(t, lat, lon);
+    if (mn.alt > -1) { const q = P(mn.az, mn.alt); if (q) o += `<circle cx="${q[0]}" cy="${q[1]}" r="13" fill="#eeeadb" stroke="#000" stroke-opacity=".5" stroke-width="2"/>`; }
+    if (sn.alt > -1) { const q = P(sn.az, sn.alt); if (q) o += `<circle cx="${q[0]}" cy="${q[1]}" r="26" fill="#ffd27a" opacity=".25"/><circle cx="${q[0]}" cy="${q[1]}" r="15" fill="#ffd27a" stroke="#000" stroke-opacity=".5" stroke-width="2"/>` + T(q[0], q[1] + 36, fmt(t), '#ffe2a8', 14); }
+    // zameriavač
+    o += `<path d="M${W / 2 - 18} ${H / 2}h12M${W / 2 + 6} ${H / 2}h12M${W / 2} ${H / 2 - 18}v12M${W / 2} ${H / 2 + 6}v12" stroke="#8fdcaa" stroke-width="2"/>`;
+    svg.innerHTML = o;
+    // kam mierim a kde je východ / západ
+    const fx = -m[2], fy = -m[5], fz = -m[8], head = (Math.atan2(fx, fy) / RAD + 360) % 360, elev = Math.asin(Math.max(-1, Math.min(1, fz))) / RAD;
+    const rel = az => { const d = ((az - head + 540) % 360) - 180; return Math.abs(d) < 3 ? 'pred vami' : `${Math.round(Math.abs(d))}° ${d > 0 ? 'vpravo' : 'vľavo'}`; };
+    $('#caminfo').textContent = `${dirName(head)} ${Math.round(head)}° · ${elev >= 0 ? '+' : ''}${Math.round(elev)}° · ${fmt(t)}`;
+    const hint = [];
+    if (D.rise) hint.push(`východ ${fmt(D.rise)}: ${rel(Astro.sun(D.rise, lat, lon).az)}`);
+    if (D.set) hint.push(`západ ${fmt(D.set)}: ${rel(Astro.sun(D.set, lat, lon).az)}`);
+    $('#camhint').textContent = hint.join(' · ');
+    $('#camadjv').textContent = `smer ${cam.off > 0 ? '+' : ''}${cam.off}° · záber ${cam.fov}°`;
+  }
+  async function openCam() {
+    // povolenia musia byť priamo po ťuknutí
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') { alert('Bez prístupu ku kompasu a náklonu kamera nevie, kam mierite.'); return; }
+      }
+    } catch (e) { }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('Tento prehliadač kameru nepodporuje.'); return; }
+    try {
+      cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    } catch (e) { alert('Kameru sa nepodarilo zapnúť (' + e.name + '). Povoľte prístup ku kamere v nastaveniach.'); return; }
+    const v = $('#camv'); v.srcObject = cam.stream; v.play().catch(() => { });
+    $('#cam').hidden = false; document.body.classList.add('camopen');
+    cam.on = true; cam.a = null; cam.vx = 0; cam.vy = 1;
+    window.addEventListener(EVT, onCamOrient);
+    drawCam();
+    setTimeout(() => { if (cam.on && cam.a == null) $('#caminfo').textContent = 'Toto zariadenie neposiela kompas – kamera funguje len na mobile.'; }, 2500);
+  }
+  function closeCam() {
+    cam.on = false; window.removeEventListener(EVT, onCamOrient);
+    if (cam.stream) cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null;
+    $('#cam').hidden = true; document.body.classList.remove('camopen');
+  }
+  $('#camopen').addEventListener('click', openCam);
+  $('#camclose').addEventListener('click', closeCam);
+  document.querySelectorAll('[data-adj]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.adj;
+    if (k === 'h-') cam.off -= 1; if (k === 'h+') cam.off += 1;
+    if (k === 'f-') cam.fov = Math.max(30, cam.fov - 2); if (k === 'f+') cam.fov = Math.min(110, cam.fov + 2);
+    if (k === 'reset') { cam.off = 0; cam.fov = 67; }
+    saveCam(); drawCam();
+  }));
+  $('#camtime').addEventListener('input', e => { st.min = +e.target.value; $('#time').value = st.min; draw(); drawCam(); });
+  window.addEventListener('resize', () => { if (cam.on) drawCam(); });
+
   // ---------------- ovládanie ----------------
   $('#compass').addEventListener('click', toggleCompass);
-  $('#time').addEventListener('input', e => { st.min = +e.target.value; draw(); });
+  $('#time').addEventListener('input', e => { st.min = +e.target.value; $('#camtime').value = st.min; draw(); });
   $('#date').addEventListener('change', e => { const [y, m, d] = e.target.value.split('-').map(Number); if (y) setDay(new Date(y, m - 1, d), true); });
   const shift = k => { const d = new Date(st.d0); setDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k), true); };
   $('#dprev').addEventListener('click', () => shift(-1));

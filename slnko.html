@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="css/app.css?v=10">
-<link rel="stylesheet" href="css/sun.css?v=10">
+<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/sun.css?v=11">
 <script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body class="sunpage">
@@ -47,6 +47,7 @@
 
 <div class="compassbar">
   <button type="button" id="compass" class="pill big">🧭 Zapnúť kompas</button>
+  <button type="button" id="camopen" class="pill big">📷 Kamera</button>
   <span id="heading" class="tnum"></span>
 </div>
 
@@ -58,16 +59,35 @@
 
 <div class="sunlist" id="facts"></div>
 
+<div id="cam" class="cam" hidden>
+  <video id="camv" playsinline muted autoplay></video>
+  <svg id="camsvg" class="camsvg"></svg>
+  <div class="camtop">
+    <button type="button" id="camclose" class="camb" aria-label="Zavrieť kameru">✕</button>
+    <div class="caminfo"><b id="caminfo" class="tnum">–</b><small id="camhint" class="tnum"></small></div>
+  </div>
+  <div class="cambot">
+    <input type="range" id="camtime" min="0" max="1439" step="1" aria-label="Čas">
+    <details class="camadj"><summary>Doladiť <span id="camadjv" class="tnum"></span></summary>
+      <div class="camadjrow"><span>Smer</span><button type="button" class="camb" data-adj="h-">◀</button><button type="button" class="camb" data-adj="h+">▶</button>
+      <span>Záber</span><button type="button" class="camb" data-adj="f-">−</button><button type="button" class="camb" data-adj="f+">+</button>
+      <button type="button" class="camb wide" data-adj="reset">Pôvodné</button></div>
+      <p>Ak čiary nesedia so skutočnosťou (napr. so Slnkom na oblohe), posuňte <b>Smer</b>. Ak sedí stred, ale okraje nie, upravte <b>Záber</b>.</p>
+    </details>
+  </div>
+</div>
+
 <details class="how card">
   <summary>Ako to používať</summary>
   <p><b>Kompas:</b> stred je miesto, kde stojíte, okraj kruhu je obzor, stred je nad hlavou. Žltý oblúk je dráha Slnka v daný deň, bodkovaný sivý Mesiaca. Čiary ukazujú smer východu a západu.</p>
   <p><b>Zapnúť kompas:</b> ťuknite a povoľte prístup. Držte mobil naplocho a kruh sa otočí tak, že hore je smer, kam mobil mieri. Kompas v telefóne má presnosť asi ±5–15°, ruší ho kov a auto; ak blúdi, opíšte mobilom vo vzduchu osmičku. Magnetickú odchýlku (~5–6° na Slovensku) dopočítavame.</p>
+  <p><b>Kamera:</b> mierte mobilom na oblohu (najlepšie na výšku). Cez obraz uvidíte obzor so svetovými stranami, dráhu Slnka s hodinami, miesto východu a západu a bodkovanú dráhu Mesiaca. Posuvníkom dole meníte čas. Presnosť závisí od kompasu – pri kontrole namierte na Slnko a prípadne dolaďte smer.</p>
   <p><b>Mapa:</b> čiary vedú od vášho miesta smerom k východu a západu Slnka a Mesiaca – uvidíte, nad ktorým kopcom vyjde.</p>
   <p><b>Obmedzenie:</b> časy aj smery platia pre rovný obzor. Ak je v smere východu vysoký kopec, Slnko sa ukáže o niečo neskôr a viac na juh.</p>
 </details>
 </div>
-<script src="js/astro.js?v=10"></script>
-<script src="js/data.js?v=10"></script>
-<script src="js/sun.js?v=10"></script>
+<script src="js/astro.js?v=11"></script>
+<script src="js/data.js?v=11"></script>
+<script src="js/sun.js?v=11"></script>
 </body>
 </html>
