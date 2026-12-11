@@ -1,4 +1,4 @@
-// Zora – načítanie predpovede a výpočet skóre fotografických podmienok
+// ZORE – načítanie predpovede a výpočet skóre fotografických podmienok
 'use strict';
 const Model = (() => {
   const API = 'https://api.open-meteo.com/v1/forecast';

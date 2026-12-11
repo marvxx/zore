@@ -1,4 +1,4 @@
-// Zora – rozhranie
+// ZORE – rozhranie
 'use strict';
 (() => {
   const $ = s => document.querySelector(s);
@@ -22,13 +22,13 @@
   async function load(loc) {
     st.loc = loc;
     $('#app').innerHTML = `<p class="msg">Načítavam predpoveď pre ${esc(loc.name)}…</p>`;
-    try { localStorage.setItem('zora-loc', JSON.stringify(loc)); } catch (e) { }
+    try { localStorage.setItem('zore-loc', JSON.stringify(loc)); } catch (e) { }
     loadCams(loc);
     try {
       const F = await Model.loadOne(loc);
       if (st.loc !== loc) return;
       st.F = F; st.loc = F.loc; st.A = Model.analyse(F);
-      try { localStorage.setItem('zora-loc', JSON.stringify(F.loc)); } catch (e) { }
+      try { localStorage.setItem('zore-loc', JSON.stringify(F.loc)); } catch (e) { }
       const live = d => d.ev.filter(e => e.score != null && !e.past);
       let pick = st.want && st.A.days.flatMap(live).find(e => e.id === st.want);
       if (!pick) pick = st.A.best || st.A.days.flatMap(live)[0];
@@ -336,12 +336,12 @@
   });
   $('#theme').addEventListener('click', () => {
     const root = document.documentElement, cur = root.dataset.theme || 'dark', nxt = cur === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = nxt; try { localStorage.setItem('zora-theme', nxt); } catch (e) { }
+    root.dataset.theme = nxt; try { localStorage.setItem('zore-theme', nxt); } catch (e) { }
   });
 
   // ---------------- štart ----------------
   let start = PLACES.find(p => p.name === 'Veľký Choč');
-  try { const s = JSON.parse(localStorage.getItem('zora-loc')); if (s && s.name && isFinite(s.lat)) start = s; } catch (e) { }
+  try { const s = JSON.parse(localStorage.getItem('zore-loc')); if (s && s.name && isFinite(s.lat)) start = s; } catch (e) { }
   load(start);
   renderMap();
   // mapa stojí desiatky dotazov – načíta sa, až keď k nej človek doroluje

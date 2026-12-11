@@ -1,4 +1,4 @@
-// Zora – vyhliadky a obrys Slovenska
+// ZORE – vyhliadky a obrys Slovenska
 'use strict';
 const PLACES = [
   // [názov, šírka, dĺžka, výška m n. m., pohorie]

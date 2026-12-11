@@ -1,4 +1,4 @@
-// Zora – astronomické výpočty (Slnko, Mesiac, geomagnetická šírka, geodetika)
+// ZORE – astronomické výpočty (Slnko, Mesiac, geomagnetická šírka, geodetika)
 // Nízkopresné vzorce (presnosť okolo 0,5–1°), pre fotografické účely postačujú.
 'use strict';
 const Astro = (() => {
