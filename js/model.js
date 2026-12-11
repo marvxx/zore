@@ -3,8 +3,9 @@
 const Model = (() => {
   const API = 'https://api.open-meteo.com/v1/forecast';
   const LEVELS = [1000, 950, 925, 900, 850, 800, 700, 600];
-  const PATH_KM = [30, 70, 120, 180, 260];      // body smerom k slnku
-  const PATH_W = [0.12, 0.2, 0.24, 0.24, 0.2];  // váha bodov pre priezor
+  const PATH_KM = [35, 110, 220];   // body smerom k slnku
+  const PATH_W = [0.3, 0.4, 0.3];   // váha bodov pre priezor
+  const NP = PATH_KM.length;
   const HOURLY = ['cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'temperature_2m',
     'dew_point_2m', 'wind_speed_10m', 'visibility', 'precipitation',
     ...LEVELS.flatMap(l => [`cloud_cover_${l}hPa`, `temperature_${l}hPa`, `geopotential_height_${l}hPa`])];
@@ -28,6 +29,7 @@ const Model = (() => {
 
   async function getJSON(url) {
     const r = await fetch(url);
+    if (r.status === 429) throw new Error('priveľa dotazov naraz, skúste to o minútu');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     if (j && j.error) throw new Error(j.reason || 'chyba API');
@@ -76,7 +78,7 @@ const Model = (() => {
     Object.assign(F, sunAzimuths(F));
     const pts = [...pathPoints(loc, F.azR), ...pathPoints(loc, F.azS)];
     const p = await getJSON(`${API}?latitude=${pts.map(x => x[0])}&longitude=${pts.map(x => x[1])}&hourly=${PATH_VARS}${baseQuery(F.tz)}`);
-    F.pathR = p.slice(0, 5).map(x => x.hourly); F.pathS = p.slice(5).map(x => x.hourly);
+    F.pathR = p.slice(0, NP).map(x => x.hourly); F.pathS = p.slice(NP).map(x => x.hourly);
     await kpReady;
     return F;
   }
@@ -86,11 +88,18 @@ const Model = (() => {
     const el = locs.map(l => l.elev).join(',');
     const raws = await getJSON(`${API}?latitude=${locs.map(l => l.lat)}&longitude=${locs.map(l => l.lon)}&elevation=${el}&hourly=${HOURLY}&daily=sunrise,sunset&wind_speed_unit=ms${baseQuery(tz)}`);
     const Fs = locs.map((loc, i) => { const F = wrap(raws[i], loc); Object.assign(F, sunAzimuths(F)); return F; });
-    const pts = Fs.flatMap(F => [...pathPoints(F.loc, F.azR), ...pathPoints(F.loc, F.azS)]);
-    const p = await getJSON(`${API}?latitude=${pts.map(x => x[0])}&longitude=${pts.map(x => x[1])}&hourly=${PATH_VARS}${baseQuery(tz)}`);
+    // body trasy k slnku zaokrúhlime na ~5 km a zlúčime – susedné miesta zdieľajú tie isté body (šetrí limit dotazov)
+    const key = q => (Math.round(q[0] * 20) / 20).toFixed(2) + ',' + (Math.round(q[1] * 14) / 14).toFixed(3);
+    const pts = Fs.map(F => [...pathPoints(F.loc, F.azR), ...pathPoints(F.loc, F.azS)].map(key));
+    const uniq = [...new Set(pts.flat())], coords = uniq.map(k => k.split(',').map(Number));
+    const chunks = []; // po dávkach, aby adresa dotazu nebola príliš dlhá
+    for (let i = 0; i < coords.length; i += 150) chunks.push(coords.slice(i, i + 150));
+    const res = (await Promise.all(chunks.map(c => getJSON(`${API}?latitude=${c.map(x => x[0])}&longitude=${c.map(x => x[1])}&hourly=${PATH_VARS}${baseQuery(tz)}`)
+      .then(r => Array.isArray(r) ? r : [r])))).flat();
+    const byKey = new Map(uniq.map((k, i) => [k, res[i].hourly]));
     Fs.forEach((F, i) => {
-      F.pathR = p.slice(i * 10, i * 10 + 5).map(x => x.hourly);
-      F.pathS = p.slice(i * 10 + 5, i * 10 + 10).map(x => x.hourly);
+      F.pathR = pts[i].slice(0, NP).map(k => byKey.get(k));
+      F.pathS = pts[i].slice(NP).map(k => byKey.get(k));
     });
     await kpReady;
     return Fs;
@@ -130,7 +139,7 @@ const Model = (() => {
     else if (canvas > 85) why.push(['bad', `Súvislá oblačnosť hore ${pct(canvas)} – svetlo sa pod ňu ťažko dostane.`]);
     else why.push(['', `Oblačnosť hore ${pct(canvas)} – plátno len sčasti.`]);
     if (Lc <= 75) why.push(Lc > 40 ? ['bad', `Nízka oblačnosť priamo nad vami ${pct(Lc)} zakryje výhľad.`] : ['good', `Nízka oblačnosť nad vami len ${pct(Lc)}.`]);
-    if (block < 25) why.push(['good', `Smerom k slnku (${dir}) je až po 260 km priezor – svetlo podsvieti mraky zospodu.`]);
+    if (block < 25) why.push(['good', `Smerom k slnku (${dir}) je až po 220 km priezor – svetlo podsvieti mraky zospodu.`]);
     else if (block > 55) why.push(['bad', `Smerom k slnku (${dir}) svetlo blokujú mraky (${pct(block)}).`]);
     else why.push(['', `Smerom k slnku (${dir}) je obzor sčasti zakrytý (${pct(block)}).`]);
     if (P > 0.1) why.push(['bad', `Zrážky ${num(P)} mm/h.`]);

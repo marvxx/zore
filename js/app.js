@@ -38,7 +38,7 @@
     }
     try { localStorage.setItem('zore-fav', JSON.stringify(favs)); } catch (e) { }
     render(false);
-    st.map = null; if (st.mapStarted) loadMap();
+    if (st.mapStarted) loadMap();
   }
 
   // ---------------- načítanie miesta ----------------
@@ -58,7 +58,7 @@
       st.want = null;
       st.day = pick ? +pick.id[0] : 0; st.sel = pick ? pick.id : null;
       render(true);
-      if (st.map) renderMap();
+      if (st.mapStarted) loadMap();
     } catch (e) {
       $('#app').innerHTML = `<p class="msg">Predpoveď sa nepodarilo načítať (${esc(e.message)}). Skúste to znova o chvíľu.</p>`;
     }
@@ -137,21 +137,21 @@
 
     if (e.kind === 'color') {
       const f = e.fig, g = H - 34, x0 = narrow ? 36 : Math.max(110, W * .13), x1 = W - 44;
-      const xs = [0, ...Model.PATH_KM].map(k => x0 + (x1 - x0) * k / 280);
+      const xs = [0, ...Model.PATH_KM].map(k => x0 + (x1 - x0) * k / 250);
       const by = [g - 0.22 * (g - 20), g - 0.5 * (g - 20), g - 0.76 * (g - 20)];
       const cols = [[f.L, f.M, f.H], ...f.prof];
       o += `<circle cx="${x1 + 8}" cy="${g}" r="70" fill="#ffc58f" opacity=".14"/><circle cx="${x1 + 8}" cy="${g}" r="28" fill="#ffc58f"/>`;
       o += `<path d="M${x1} ${g - 6} L${x0} ${by[1] + 14}" stroke="#ffc58f" stroke-width="2.5" stroke-dasharray="7 6" opacity="${(f.score / 100 * .8 + .15).toFixed(2)}"/>`;
       cols.forEach((c, j) => c.forEach((v, b) => {
         if (v < 5) return;
-        const w = (x1 - x0) / 6, lit = b > 0 && f.score >= 50;
+        const w = (x1 - x0) / 4.5, lit = b > 0 && f.score >= 50;
         for (let k = 0; k < 3; k++) o += `<ellipse cx="${xs[j] + (k - 1) * w * .3}" cy="${by[b] - (k % 2) * 6}" rx="${w * .34}" ry="${b === 2 ? 5 : 11}" fill="${lit ? (b === 2 ? '#ffc9b5' : '#ff9e86') : '#8e96a8'}" opacity="${(v / 100 * .85).toFixed(2)}"/>`;
       }));
       o += `<path d="M0 ${g} L${W * .3} ${g - 6} L${W * .55} ${g - 2} L${W} ${g} L${W} ${H} L0 ${H}z" fill="#07090f"/>`;
       o += `<path d="M${x0 - 9} ${g} l9 -13 l9 13z" fill="#f3efe8"/>` + T(x0, g + 18, 'Vy', narrow ? 'start' : 'middle');
       if (!narrow) {
         ['nízka', 'stredná', 'vysoká'].forEach((l, b) => o += T(10, by[b] + 4, l, 'start', '#8e96a8'));
-        Model.PATH_KM.slice(0, 4).forEach((k, j) => o += T(xs[j + 1], g + 18, k + ' km', 'middle', '#8e96a8'));
+        Model.PATH_KM.forEach((k, j) => o += T(xs[j + 1], g + 18, k + ' km', 'middle', '#8e96a8'));
       }
       o += T(W - 10, g + 18, `Slnko ${Model.dirName(f.az)}`, 'end', '#ffc58f');
     } else if ((e.kind === 'sea' || e.kind === 'fog') && e.fig) {
@@ -225,17 +225,31 @@
   }
 
   // ---------------- mapa vyhliadok ----------------
+  // načítajú sa len miesta, ktoré mapa práve ukazuje; výsledky platia hodinu
+  const mapCache = new Map();
+  const mapPlaces = () => st.mapMode === 'near' && st.loc
+    ? allPlaces().filter(p => Astro.distanceKm(st.loc.lat, st.loc.lon, p.lat, p.lon) <= NEAR_KM)
+    : allPlaces().filter(p => p.tier !== 2 || isFav(p));
   async function loadMap() {
     st.mapStarted = true;
-    renderMap();
-    const want = allPlaces(), key = want.map(p => p.name).join('|');
+    const need = mapPlaces(), key = need.map(p => p.name).join('|'), now = Date.now();
+    for (const [k, v] of mapCache) if (now - v.ts > 36e5) mapCache.delete(k);
     st.mapKey = key;
-    try {
-      const Fs = await Model.loadMany(want, 'Europe/Bratislava');
-      if (st.mapKey !== key) return;
-      st.map = Fs.map(F => ({ loc: F.loc, A: Model.analyse(F) }));
-      renderMap();
-    } catch (e) { $('#map').innerHTML = `<h2>Kde to vyjde najlepšie</h2><p class="msg">Mapu sa nepodarilo načítať (${esc(e.message)}).</p>`; }
+    const missing = need.filter(p => !mapCache.has(p.name));
+    if (missing.length) {
+      if (!st.map) renderMap();
+      else $('#map').querySelector('.mapfig')?.classList.add('busy');
+      try {
+        const Fs = await Model.loadMany(missing, 'Europe/Bratislava');
+        Fs.forEach(F => mapCache.set(F.loc.name, { loc: { ...F.loc }, A: Model.analyse(F), ts: now }));
+      } catch (e) {
+        if (st.mapKey === key) $('#map').innerHTML = `<h2>Kde to vyjde najlepšie</h2><p class="msg">Mapu sa nepodarilo načítať (${esc(e.message)}).</p>`;
+        return;
+      }
+    }
+    if (st.mapKey !== key) return;
+    st.map = need.map(p => mapCache.get(p.name)).filter(Boolean);
+    renderMap();
   }
   const nearKm = it => st.loc ? Astro.distanceKm(st.loc.lat, st.loc.lon, it.lat, it.lon) : 0;
   function renderMap() {
@@ -393,7 +407,7 @@
   $('#map').addEventListener('click', ev => {
     if (ev.target.closest('#rall')) { st.rankAll = true; renderMap(); return; }
     const m = ev.target.closest('[data-mode]');
-    if (m) { st.mapMode = m.dataset.mode; st.rankAll = false; try { localStorage.setItem('zore-mapmode', st.mapMode); } catch (e) { } renderMap(); return; }
+    if (m) { st.mapMode = m.dataset.mode; st.rankAll = false; try { localStorage.setItem('zore-mapmode', st.mapMode); } catch (e) { } loadMap(); return; }
     const g = ev.target.closest('[data-i],[data-n]'); if (!g) return;
     const n = g.dataset.n != null ? g.dataset.n : st.mapItems[+g.dataset.i].name, p = allPlaces().find(x => x.name === n);
     if (!p) return;
