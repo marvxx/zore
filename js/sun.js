@@ -212,7 +212,7 @@
       let trend = '', sub = '';
       if (diff != null) {
         const up = diff > 0, a = Math.abs(diff), txt = a >= 60 ? `${Math.floor(a / 60)} min ${a % 60} s` : `${a} s`;
-        trend = a < 10 ? '' : `<span class="trend ${up ? 'up' : 'down'}" title="${up ? 'Deň sa predlžuje' : 'Deň sa skracuje'}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${up ? 'M6 2 11 9H1z' : 'M6 10 11 3H1z'}" fill="currentColor"/></svg></span>`;
+        trend = a < 10 ? '' : `<span class="trend ${up ? 'up' : 'down'}" title="${up ? 'Deň sa predlžuje' : 'Deň sa skracuje'}"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="${up ? 'M8 18V3M3 8l5-5 5 5' : 'M8 2v15M3 12l5 5 5-5'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
         sub = a < 10 ? 'takmer rovnako ako včera (slnovrat)' : `${up ? 'pribúda' : 'ubúda'} ${txt} denne`;
       }
       return `<div class="row">${ico('len', 'len')}<span class="lab">Dĺžka dňa${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${trend}${len ? `${Math.floor(len / 36e5)} h ${Math.round(len % 36e5 / 6e4)} min` : '–'}</b></div>`;
