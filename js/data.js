@@ -18,8 +18,16 @@ const PLACES = [
   ['Veľká Javorina', 48.8573, 17.6743, 970, 'Biele Karpaty'],
   ['Spišský hrad', 49.0003, 20.7681, 634, 'Spiš'],
   ['Zobor', 48.3459, 18.1084, 587, 'Tribeč'],
+  ['Záruby', 48.5237, 17.3926, 768, 'Malé Karpaty'],
+  ['Vysoká', 48.4178, 17.2171, 754, 'Malé Karpaty'],
+  ['Veľká Homoľa', 48.3632, 17.2611, 709, 'Malé Karpaty'],
+  ['Čierna skala', 48.4992, 17.3425, 662, 'Malé Karpaty'],
+  ['Klokoč', 48.4744, 17.3121, 661, 'Malé Karpaty'],
+  ['Somár', 48.3101, 17.1539, 645, 'Malé Karpaty'],
+  ['Kukla', 48.3837, 17.3172, 541, 'Malé Karpaty'],
   ['Devínska Kobyla', 48.1906, 16.9955, 514, 'Malé Karpaty'],
   ['Bratislava – Kamzík', 48.1819, 17.0929, 434, 'Malé Karpaty'],
+  ['Bohdanovce nad Trnavou', 48.4300, 17.5447, 169, 'Trnavská pahorkatina'],
 ].map(([name, lat, lon, elev, area]) => ({ name, lat, lon, elev, area }));
 
 

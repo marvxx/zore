@@ -16,7 +16,30 @@
     aurora: 'Zelené stĺpce zhora ukazujú silu aktivity pre toto miesto, sivé zdola oblačnosť. Orámovaná je najlepšia hodina.',
   };
 
-  const st = { loc: null, F: null, A: null, day: 0, sel: null, want: null, map: null, mapDay: 0, mapEv: 's', rankAll: false };
+  const st = { loc: null, F: null, A: null, day: 0, sel: null, want: null, map: null, mapDay: 0, mapEv: 's', rankAll: false, mapMode: 'sk', mapStarted: false };
+  try { if (localStorage.getItem('zore-mapmode') === 'near') st.mapMode = 'near'; } catch (e) { }
+  const NEAR_KM = 50;
+
+  // ---------------- obľúbené miesta (len v tomto zariadení) ----------------
+  let favs = [];
+  try { favs = JSON.parse(localStorage.getItem('zore-fav')) || []; } catch (e) { favs = []; }
+  const same = (a, b) => Math.abs(a.lat - b.lat) < 2e-3 && Math.abs(a.lon - b.lon) < 2e-3;
+  const isPreset = l => PLACES.some(p => p.name === l.name || same(p, l));
+  const isFav = l => favs.some(f => same(f, l));
+  const allPlaces = () => [...PLACES, ...favs.filter(f => !isPreset(f))];
+  function toggleFav() {
+    const l = st.loc;
+    if (isFav(l)) favs = favs.filter(f => !same(f, l));
+    else {
+      let name = l.name;
+      if (name === 'Moja poloha') { name = (prompt('Ako nazveme toto miesto?', '') || '').trim(); if (!name) return; st.loc = { ...l, name }; }
+      favs.push({ name, lat: l.lat, lon: l.lon, elev: Math.round(l.elev), area: l.area || 'moje miesto' });
+      try { localStorage.setItem('zore-loc', JSON.stringify(st.loc)); } catch (e) { }
+    }
+    try { localStorage.setItem('zore-fav', JSON.stringify(favs)); } catch (e) { }
+    render(false);
+    st.map = null; if (st.mapStarted) loadMap();
+  }
 
   // ---------------- načítanie miesta ----------------
   async function load(loc) {
@@ -50,7 +73,8 @@
       ? `Najlepšia šanca: <b>${esc(A.best.day.toLowerCase())} ${esc(A.best.name.toLowerCase())} ${A.best.score} %</b>`
       : 'Najbližšie tri dni tu na výnimočné podmienky nevyzerá.';
     $('#app').innerHTML = `
-      <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}</div><p class="best">${best}</p></div>
+      <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}
+        ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div><p class="best">${best}</p></div>
       <div class="days">${A.days.map((d, i) => {
         const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
         return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
@@ -202,48 +226,67 @@
 
   // ---------------- mapa vyhliadok ----------------
   async function loadMap() {
+    st.mapStarted = true;
     renderMap();
+    const want = allPlaces(), key = want.map(p => p.name).join('|');
+    st.mapKey = key;
     try {
-      const Fs = await Model.loadMany(PLACES, 'Europe/Bratislava');
+      const Fs = await Model.loadMany(want, 'Europe/Bratislava');
+      if (st.mapKey !== key) return;
       st.map = Fs.map(F => ({ loc: F.loc, A: Model.analyse(F) }));
       renderMap();
     } catch (e) { $('#map').innerHTML = `<h2>Kde to vyjde najlepšie</h2><p class="msg">Mapu sa nepodarilo načítať (${esc(e.message)}).</p>`; }
   }
+  const nearKm = it => st.loc ? Astro.distanceKm(st.loc.lat, st.loc.lon, it.lat, it.lon) : 0;
   function renderMap() {
     const box = $('#map'), head = '<h2>Kde to vyjde najlepšie</h2>';
     if (!st.map) { box.innerHTML = head + '<p class="msg">Počítam skóre pre všetky vyhliadky…</p>'; return; }
     const evs = Model.EVENTS.filter(([k]) => st.map.some(m => m.A.days.some(d => d.ev.some(e => e.key === k && e.score != null))));
     if (!evs.some(([k]) => k === st.mapEv)) st.mapEv = 's';
-    const items = st.map.map(m => {
+    const near = st.mapMode === 'near' && st.loc;
+    let items = st.map.map(m => {
       const e = m.A.days[st.mapDay] && m.A.days[st.mapDay].ev.find(x => x.key === st.mapEv);
-      return { ...m.loc, s: e ? e.score : null, past: !!(e && e.past) };
+      return { ...m.loc, s: e ? e.score : null, past: !!(e && e.past), fav: isFav(m.loc) && !isPreset(m.loc) };
     });
+    if (near) items = items.filter(it => nearKm(it) <= NEAR_KM);
     st.mapItems = items;
     const rank = [...items].sort((a, b) => (b.s ?? -1) - (a.s ?? -1));
     const opt = (a, cur) => a.map(([v, t]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`).join('');
-    box.innerHTML = head + `<div class="maptools"><select id="md" aria-label="Deň">${opt([[0, 'Dnes'], [1, 'Zajtra'], [2, 'Pozajtra']], st.mapDay)}</select>
+    const where = near ? `do ${NEAR_KM} km od miesta ${esc(st.loc.name)}` : '';
+    const nearNote = near ? (items.length < 3 ? `<p class="note">V okolí ${NEAR_KM} km sú len ${items.length} vyhliadky. Vyhľadaj kopec a ťukni na „☆ Pridať do mapy“.</p>` : `<p class="note">Vyhliadky ${where}.</p>`) : '';
+    box.innerHTML = head + `<div class="seg" role="group" aria-label="Rozsah mapy"><button type="button" data-mode="sk" aria-pressed="${!near}">Slovensko</button><button type="button" data-mode="near" aria-pressed="${!!near}">Okolie</button></div>
+      <div class="maptools"><select id="md" aria-label="Deň">${opt([[0, 'Dnes'], [1, 'Zajtra'], [2, 'Pozajtra']], st.mapDay)}</select>
       <select id="me" aria-label="Podmienky">${opt(evs, st.mapEv)}</select></div>
-      <div class="mapgrid"><div class="card mapfig"><svg id="msvg" role="img" aria-label="Mapa Slovenska so skóre vyhliadok"></svg></div>
-      <div class="card"><ol class="rank${st.rankAll ? ' all' : ''}">${rank.map(x => `<li><button type="button" data-n="${esc(x.name)}"><span>${esc(x.name)} <small>${x.elev} m</small></span><b style="color:${x.s == null ? 'var(--mute)' : scoreCol(x.s)}">${x.s == null ? '–' : x.s + ' %'}</b></button></li>`).join('')}</ol>
-      ${st.rankAll ? '' : `<button type="button" class="more" id="rall">Zobraziť všetkých ${rank.length} vyhliadok</button>`}</div></div>
-      ${items.some(x => x.past) ? '<p class="note">Toto dnes už prebehlo, skóre je len na porovnanie.</p>' : st.mapEv === 'm' ? '<p class="note">Pomlčka: vyhliadka je na more hmly príliš nízko.</p>' : ''}`;
+      <div class="mapgrid"><div class="card mapfig${near ? ' near' : ''}"><svg id="msvg" role="img" aria-label="Mapa so skóre vyhliadok"></svg></div>
+      ${rank.length ? `<div class="card"><ol class="rank${st.rankAll || rank.length <= 6 ? ' all' : ''}">${rank.map(x => `<li><button type="button" data-n="${esc(x.name)}"><span>${x.fav ? '★ ' : ''}${esc(x.name)} <small>${x.elev} m</small></span><b style="color:${x.s == null ? 'var(--mute)' : scoreCol(x.s)}">${x.s == null ? '–' : x.s + ' %'}</b></button></li>`).join('')}</ol>
+      ${st.rankAll || rank.length <= 6 ? '' : `<button type="button" class="more" id="rall">Zobraziť všetkých ${rank.length} vyhliadok</button>`}</div>` : ''}</div>
+      ${nearNote}${items.some(x => x.past) ? '<p class="note">Toto dnes už prebehlo, skóre je len na porovnanie.</p>' : st.mapEv === 'm' ? '<p class="note">Pomlčka: vyhliadka je na more hmly príliš nízko.</p>' : ''}`;
     const svg = $('#msvg'); if (st.mro) st.mro.disconnect();
     st.mro = new ResizeObserver(() => drawMap(svg)); st.mro.observe(svg);
   }
   function drawMap(svg) {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
-    const narrow = W < 560, k = Math.cos(48.75 * Math.PI / 180), x0 = 16.75, x1 = 22.65, y0 = 49.68, y1 = 47.68, pad = narrow ? 12 : 24;
+    const narrow = W < 560, near = st.mapMode === 'near' && st.loc, pad = narrow ? 12 : 24;
+    let x0, x1, y0, y1;
+    if (near) { const dy = NEAR_KM / 111.2 * 1.03, dx = dy / Math.cos(st.loc.lat * Math.PI / 180); x0 = st.loc.lon - dx; x1 = st.loc.lon + dx; y0 = st.loc.lat + dy; y1 = st.loc.lat - dy; }
+    else { x0 = 16.75; x1 = 22.65; y0 = 49.68; y1 = 47.68; }
+    const k = Math.cos((y0 + y1) / 2 * Math.PI / 180);
     const sc = Math.min((W - 2 * pad) / ((x1 - x0) * k), (H - 2 * pad) / (y0 - y1));
-    const ox = (W - (x1 - x0) * k * sc) / 2, oy = (H - (y0 - y1) * sc) / 2;
-    const P = (lon, lat) => [ox + (lon - x0) * k * sc, oy + (y0 - lat) * sc];
+    const ox = W / 2 - (x0 + x1) / 2 * k * sc, oy = H / 2 + (y0 + y1) / 2 * sc;
+    const P = (lon, lat) => [ox + lon * k * sc, oy - lat * sc];
     let o = `<path d="M${SK_OUTLINE.map(q => P(q[0], q[1]).map(v => v.toFixed(1)).join(' ')).join('L')}Z" style="fill:var(--bg2);stroke:var(--line)" stroke-width="1.5" stroke-linejoin="round"/>`;
-    const r = narrow ? 11 : 15, fs = narrow ? 10.5 : 12.5;
+    if (near) {
+      const [cx, cy] = P(st.loc.lon, st.loc.lat), rr = NEAR_KM / 111.2 * sc;
+      o += `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" style="stroke:var(--mute)" stroke-dasharray="4 6" opacity=".6"/>`;
+      if (!st.mapItems.some(it => same(it, st.loc))) o += `<path d="M${cx - 7} ${cy}h14M${cx} ${cy - 7}v14" style="stroke:var(--ink)" stroke-width="2"/>`;
+    }
+    const r = near ? (narrow ? 10 : 12) : (narrow ? 11 : 15), fs = narrow ? 10.5 : 12.5;
     const pos = st.mapItems.map(it => P(it.lon, it.lat));
     // obsadené plochy: krúžky + už umiestnené popisky
     const boxes = pos.map(([x, y]) => [x - r - 2, y - r - 2, x + r + 2, y + r + 2]);
     const hit = b => b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2 || boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
     const labels = [];
-    // popisky od najvyššieho skóre, aby dôležité miesta mali prednosť
+    // popisky: aktuálne miesto a potom podľa skóre
     const prio = i => (st.loc && st.mapItems[i].name === st.loc.name ? 1000 : 0) + (st.mapItems[i].s ?? -1);
     st.mapItems.map((it, i) => i).sort((a, b) => prio(b) - prio(a)).forEach(i => {
       const [x, y] = pos[i], name = st.mapItems[i].name, w = name.length * fs * .56, h = fs + 2;
@@ -259,7 +302,7 @@
     st.mapItems.forEach((it, i) => {
       const [x, y] = pos[i], cur = st.loc && st.loc.name === it.name;
       o += `<g data-i="${i}" style="cursor:pointer">` + (cur ? `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="none" style="stroke:var(--ink)" stroke-width="2"/>` : '') +
-        `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${it.s == null ? 'var(--panel)' : scoreCol(it.s)};stroke:var(--bg)" stroke-width="2" opacity="${it.past ? .55 : 1}"/>` +
+        `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${it.s == null ? 'var(--panel)' : scoreCol(it.s)};stroke:${it.fav ? 'var(--dawn1)' : 'var(--bg)'}" stroke-width="2" opacity="${it.past ? .55 : 1}"/>` +
         `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${narrow ? 9.5 : 12}" font-weight="700" style="fill:${it.s == null ? 'var(--mute)' : '#0b0e16'}">${it.s == null ? '–' : it.s}</text></g>`;
     });
     svg.innerHTML = o + labels.join('');
@@ -268,18 +311,34 @@
   // ---------------- vyhľadávanie ----------------
   const q = $('#q'), hits = $('#hits'); let found = [], timer = null;
   const plain = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const go = l => { hits.hidden = true; q.value = ''; q.blur(); load(l); window.scrollTo({ top: 0 }); };
+  const go = async l => {
+    hits.hidden = true; q.value = ''; q.blur(); window.scrollTo({ top: 0 });
+    if (!(l.elev > -500)) { // OpenStreetMap často výšku nemá – doplníme z výškového modelu
+      try { l = { ...l, elev: Math.round((await Model.getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${l.lat}&longitude=${l.lon}`)).elevation[0]) }; } catch (e) { }
+    }
+    load(l);
+  };
+  // OpenStreetMap (Nominatim): aj menšie kopce, rozhľadne a vyhliadky
+  const OSM_KIND = { peak: 'vrch', viewpoint: 'vyhliadka', tower: 'rozhľadňa', village: 'obec', town: 'mesto', city: 'mesto', hamlet: 'osada', castle: 'hrad', ruins: 'zrúcanina', saddle: 'sedlo', rock: 'skala', cliff: 'skala' };
+  async function osmSearch(v) {
+    const r = await Model.getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&extratags=1&accept-language=sk&q=' + encodeURIComponent(v));
+    return r.map(x => {
+      const ele = parseFloat((x.extratags || {}).ele), parts = String(x.display_name).split(', ');
+      return { name: x.name || parts[0], latitude: +x.lat, longitude: +x.lon, elevation: isFinite(ele) ? ele : null,
+        admin1: [OSM_KIND[x.type] || '', parts.slice(1, 3).join(', ')].filter(Boolean).join(' · ') };
+    }).filter(x => x.name);
+  }
   function showHits(extra, all) {
     const v = plain(q.value.trim());
-    const pre = PLACES.filter(p => all || plain(p.name).includes(v));
-    found = pre.map(p => ({ ...p, sub: p.elev + ' m · ' + p.area }));
+    const pre = allPlaces().filter(p => all || plain(p.name).includes(v));
+    found = pre.map(p => ({ ...p, sub: (isFav(p) && !isPreset(p) ? '★ ' : '') + p.elev + ' m · ' + p.area }));
     const names = new Set(found.map(f => f.name));
     (extra || []).forEach(x => {
-      if (names.has(x.name)) return;
+      if (names.has(x.name) || found.some(f => same(f, { lat: x.latitude, lon: x.longitude }))) return;
       const el = x.elevation != null && x.elevation > -500 ? Math.round(x.elevation) : null;
       found.push({ name: x.name, lat: x.latitude, lon: x.longitude, elev: el ?? -9999, area: x.admin1 || x.country || '', sub: [el != null ? el + ' m' : '', x.admin1 || x.country || ''].filter(Boolean).join(' · ') });
     });
-    hits.innerHTML = (all ? '<h4>Vyhliadky</h4>' : '') + (found.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></button>`).join('') || `<p>${extra ? 'Nič sme nenašli.' : 'Hľadám…'}</p>`);
+    hits.innerHTML = (all ? '<h4>Vyhliadky a moje miesta</h4>' : '') + (found.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></button>`).join('') || `<p>${extra ? 'Nič sme nenašli.' : 'Hľadám…'}</p>`);
     hits.hidden = false;
   }
   q.addEventListener('input', () => {
@@ -288,10 +347,13 @@
     showHits(); if (v.length < 2) return;
     timer = setTimeout(async () => {
       try {
-        const r = await Model.getJSON('https://geocoding-api.open-meteo.com/v1/search?count=8&language=sk&name=' + encodeURIComponent(v));
-        if (q.value.trim() === v) showHits(r.results || []);
+        const [a, b] = await Promise.allSettled([
+          Model.getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&language=sk&name=' + encodeURIComponent(v)),
+          v.length >= 3 ? osmSearch(v) : Promise.resolve([])]);
+        const res = [...(a.status === 'fulfilled' ? a.value.results || [] : []), ...(b.status === 'fulfilled' ? b.value : [])];
+        if (q.value.trim() === v) showHits(res);
       } catch (e) { if (q.value.trim() === v) showHits([]); }
-    }, 300);
+    }, 550);
   });
   q.addEventListener('keydown', ev => { if (ev.key === 'Escape') hits.hidden = true; if (ev.key === 'Enter' && !hits.hidden && found[0]) go(found[0]); });
   hits.addEventListener('click', ev => { const b = ev.target.closest('[data-i]'); if (b) go(found[+b.dataset.i]); });
@@ -309,6 +371,7 @@
   // ---------------- udalosti ----------------
   $('#app').addEventListener('click', ev => {
     const d = ev.target.closest('[data-day]'), b = ev.target.closest('[data-id]');
+    if (ev.target.closest('[data-fav]')) { toggleFav(); return; }
     if (d) {
       st.day = +d.dataset.day;
       const live = st.A.days[st.day].ev.filter(e => e.score != null);
@@ -329,8 +392,10 @@
   $('#map').addEventListener('change', () => { st.mapDay = +$('#md').value; st.mapEv = $('#me').value; renderMap(); });
   $('#map').addEventListener('click', ev => {
     if (ev.target.closest('#rall')) { st.rankAll = true; renderMap(); return; }
+    const m = ev.target.closest('[data-mode]');
+    if (m) { st.mapMode = m.dataset.mode; st.rankAll = false; try { localStorage.setItem('zore-mapmode', st.mapMode); } catch (e) { } renderMap(); return; }
     const g = ev.target.closest('[data-i],[data-n]'); if (!g) return;
-    const p = g.dataset.n != null ? PLACES.find(x => x.name === g.dataset.n) : PLACES.find(x => x.name === st.mapItems[+g.dataset.i].name);
+    const n = g.dataset.n != null ? g.dataset.n : st.mapItems[+g.dataset.i].name, p = allPlaces().find(x => x.name === n);
     if (!p) return;
     st.want = st.mapDay + st.mapEv; go(p);
   });
