@@ -158,25 +158,69 @@
     $('#zin').addEventListener('click', () => zoom(1)); $('#zout').addEventListener('click', () => zoom(-1));
   })();
 
-  // ---------------- texty ----------------
+  // ---------------- prehľad dňa ----------------
+  const I = {
+    rise: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 3v5M9 5.5l3-2.5 3 2.5M4.2 11.2l1.4 1M19.8 11.2l-1.4 1"/><path d="M5 21.5h14" opacity=".45"/>',
+    set: '<path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 3v5M9 5.5l3 2.5 3-2.5M4.2 11.2l1.4 1M19.8 11.2l-1.4 1"/><path d="M5 21.5h14" opacity=".45"/>',
+    gold: '<circle cx="12" cy="13" r="4"/><path d="M12 4v2M12 20v2M3 13h2M19 13h2M5.6 6.6 7 8M18.4 6.6 17 8M5.6 19.4 7 18M18.4 19.4 17 18"/>',
+    blue: '<path d="M3 17h18"/><path d="M14.5 4.5a6 6 0 1 0 5 8.5 4.8 4.8 0 0 1-5-8.5z"/><path d="M5 20.5h14" opacity=".45"/>',
+    noon: '<circle cx="12" cy="7" r="3.2"/><path d="M3 20h18"/><path d="M12 12v6" stroke-dasharray="1.5 2.2"/>',
+    len: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.8 2M9.5 3h5"/>',
+    mrise: '<path d="M3 18h18"/><path d="M14 6.5a5 5 0 1 0 4 8 4 4 0 0 1-4-8z"/><path d="M8 3.5l1.5-1.5L11 3.5M9.5 2v4" />',
+    mset: '<path d="M3 18h18"/><path d="M14 6.5a5 5 0 1 0 4 8 4 4 0 0 1-4-8z"/><path d="M8 4.5 9.5 6 11 4.5M9.5 6V2"/>',
+  };
+  const ico = (k, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+  const arrow = az => `<svg class="azarrow" viewBox="-10 -10 20 20" aria-hidden="true"><circle r="9" fill="none" stroke="currentColor" stroke-opacity=".3"/><path d="M0-6.5 3.2 4 0 2 -3.2 4z" fill="currentColor" transform="rotate(${Math.round(az)})"/></svg>`;
+  function moonIcon(phase, size = 64) {
+    const R = 28, waxing = phase < 0.5, p = waxing ? phase : 1 - phase; // 0 nov … 0.5 spln
+    const rx = Math.abs(Math.cos(p * 2 * Math.PI)) * R, sweep = p < 0.25 ? 0 : 1;
+    const lit = p < 0.015 ? '' : `<path d="M0 ${-R}A${R} ${R} 0 0 1 0 ${R}A${rx.toFixed(2)} ${R} 0 0 ${sweep} 0 ${-R}z" fill="url(#mlit)" ${waxing ? '' : 'transform="scale(-1 1)"'}/>`;
+    return `<svg class="moonimg" width="${size}" height="${size}" viewBox="-32 -32 64 64" aria-hidden="true"><defs><radialGradient id="mlit" cx="-.2" cy="-.25" r="1.1"><stop offset="0" stop-color="#fbf7ea"/><stop offset="1" stop-color="#cfc8b4"/></radialGradient></defs><circle r="${R}" fill="#20263a"/>${lit}<circle r="${R}" fill="none" stroke="rgba(255,255,255,.12)"/></svg>`;
+  }
+  const phaseName = (ph, ill) => ph < 0.03 || ph > 0.97 ? 'Nov' : Math.abs(ph - 0.5) < 0.03 ? 'Spln' : ph < 0.5 ? (ill < 0.45 ? 'Dorastajúci kosák' : ill < 0.55 ? 'Prvá štvrť' : 'Dorastajúci Mesiac') : (ill < 0.45 ? 'Ubúdajúci kosák' : ill < 0.55 ? 'Posledná štvrť' : 'Ubúdajúci Mesiac');
+  function dayBar(D, t) {
+    // farebná os dňa: noc / modrá / zlatá / deň podľa výšky Slnka
+    const span = st.d1 - st.d0, col = alt => alt < -6 ? '#2a3354' : alt < -4 ? '#3552a8' : alt < 6 ? '#f0a35e' : '#f6d98c';
+    let stops = [], prev = null;
+    D.sunPath.forEach(p => { const c = col(p.alt), x = ((p.t - st.d0) / span * 100).toFixed(2); if (c !== prev) { if (prev) stops.push(`${prev} ${x}%`); stops.push(`${c} ${x}%`); prev = c; } });
+    stops.push(`${prev} 100%`);
+    const pos = ms => ((ms - st.d0) / span * 100).toFixed(2) + '%';
+    const mk = (ms, lab) => ms ? `<span class="bmk tnum" style="left:${pos(ms)}">${lab}</span>` : '';
+    return `<div class="daybar"><div class="bar" style="background:linear-gradient(90deg,${stops.join(',')})"><i class="now" style="left:${pos(t)}"></i>${[6, 12, 18].map(h => `<i class="hr" style="left:${h / 24 * 100}%"></i>`).join('')}</div>
+      <div class="bmarks">${mk(D.rise, fmt(D.rise))}${mk(D.noon.t, fmt(D.noon.t))}${mk(D.set, fmt(D.set))}</div>
+      <div class="legend"><span><i style="background:#2a3354"></i>noc</span><span><i style="background:#3552a8"></i>modrá hodina</span><span><i style="background:#f0a35e"></i>zlatá hodina</span><span><i style="background:#f6d98c"></i>deň</span></div></div>`;
+  }
   function drawFacts() {
     const D = st.data, { lat, lon } = st.loc, t = st.d0 + st.min * 6e4, so = Astro.sun(t, lat, lon);
     $('#tlabel').textContent = fmt(t);
     $('#tsun').textContent = so.alt > -0.833 ? `Slnko ${dirName(so.az)} ${Math.round(so.az)}°, výška ${Math.round(so.alt)}°` : `Slnko pod obzorom (${Math.round(so.alt)}°)`;
-    const az = ms => Math.round(Astro.sun(ms, lat, lon).az), maz = ms => Math.round(Astro.moon(ms, lat, lon).az);
+    const az = ms => Astro.sun(ms, lat, lon).az, maz = ms => Astro.moon(ms, lat, lon).az;
     const len = D.rise && D.set ? D.set - D.rise : null;
-    const row = (cls, name, val, sub) => `<div class="fact ${cls}"><span>${name}</span><b class="tnum">${val}</b><small class="tnum">${sub || ''}</small></div>`;
-    $('#facts').innerHTML = [
-      row('rise', 'Východ Slnka', fmt(D.rise), D.rise ? `${dirName(az(D.rise))} · ${az(D.rise)}°` : 'nevychádza'),
-      row('set', 'Západ Slnka', fmt(D.set), D.set ? `${dirName(az(D.set))} · ${az(D.set)}°` : 'nezapadá'),
-      row('gold', 'Zlatá hodina ráno', `${fmt(D.goldAm[0])}–${fmt(D.goldAm[1])}`, ''),
-      row('gold', 'Zlatá hodina večer', `${fmt(D.goldPm[0])}–${fmt(D.goldPm[1])}`, ''),
-      row('blue', 'Modrá hodina', `${fmt(D.blueAm[0])}–${fmt(D.blueAm[1])}`, `večer ${fmt(D.bluePm[0])}–${fmt(D.bluePm[1])}`),
-      row('', 'Najvyššie Slnko', fmt(D.noon.t), `${Math.round(D.noon.alt)}° nad obzorom${len ? ` · deň ${Math.floor(len / 36e5)} h ${Math.round(len % 36e5 / 6e4)} min` : ''}`),
-      row('moon', 'Východ Mesiaca', fmt(D.mrise), D.mrise ? `${dirName(maz(D.mrise))} · ${maz(D.mrise)}°` : 'v tento deň nevychádza'),
-      row('moon', 'Západ Mesiaca', fmt(D.mset), D.mset ? `${dirName(maz(D.mset))} · ${maz(D.mset)}°` : 'v tento deň nezapadá'),
-      row('moon', 'Mesiac', `${Math.round(D.ill.ill * 100)} %`, D.ill.phase < 0.03 || D.ill.phase > 0.97 ? 'nov' : D.ill.phase < 0.47 ? 'pribúda' : D.ill.phase < 0.53 ? 'spln' : 'ubúda'),
-    ].join('');
+    const dir = a => `<span class="dir">${arrow(a)}${dirName(a)} ${Math.round(a)}°</span>`;
+    const hero = (k, name, ms, a, none) => `<div class="hero ${k}">${ico(k)}<span class="lab">${name}</span><b class="tnum">${ms ? fmt(ms) : '–'}</b>${ms ? dir(a) : `<span class="dir">${none}</span>`}</div>`;
+    const row = (k, name, val, sub) => `<div class="row">${ico(k, k)}<span class="lab">${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${val}</b></div>`;
+    const rng = (a, b) => a && b ? `${fmt(a)} – ${fmt(b)}` : '–';
+    const ph = D.ill.phase, ill = D.ill.ill;
+    $('#facts').innerHTML = `
+      <div class="card sunsum">
+        <div class="heros">${hero('rise', 'Východ', D.rise, D.rise && az(D.rise), 'nevychádza')}${hero('set', 'Západ', D.set, D.set && az(D.set), 'nezapadá')}</div>
+        ${dayBar(D, t)}
+        <div class="rows">
+          ${row('gold', 'Zlatá hodina', rng(D.goldAm[0], D.goldAm[1]), 'ráno')}
+          ${row('gold', 'Zlatá hodina', rng(D.goldPm[0], D.goldPm[1]), 'večer')}
+          ${row('blue', 'Modrá hodina', rng(D.blueAm[0], D.blueAm[1]), 'ráno')}
+          ${row('blue', 'Modrá hodina', rng(D.bluePm[0], D.bluePm[1]), 'večer')}
+          ${row('noon', 'Slnko najvyššie', fmt(D.noon.t), `${Math.round(D.noon.alt)}° nad obzorom`)}
+          ${row('len', 'Dĺžka dňa', len ? `${Math.floor(len / 36e5)} h ${Math.round(len % 36e5 / 6e4)} min` : '–', '')}
+        </div>
+      </div>
+      <div class="card moonsum">
+        <div class="mtop">${moonIcon(ph)}<div><span class="lab">Mesiac</span><b>${phaseName(ph, ill)}</b><small class="tnum">osvetlený na ${Math.round(ill * 100)} %</small></div></div>
+        <div class="rows">
+          ${row('mrise', 'Východ Mesiaca', D.mrise ? fmt(D.mrise) : '–', D.mrise ? `${dirName(maz(D.mrise))} ${Math.round(maz(D.mrise))}°` : 'v tento deň nevychádza')}
+          ${row('mset', 'Západ Mesiaca', D.mset ? fmt(D.mset) : '–', D.mset ? `${dirName(maz(D.mset))} ${Math.round(maz(D.mset))}°` : 'v tento deň nezapadá')}
+        </div>
+      </div>`;
   }
   function drawAim() {
     const el = $('#aim');
