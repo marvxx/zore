@@ -1,6 +1,6 @@
-// Zora – offline cache rozhrania (dáta o počasí sa vždy načítajú zo siete)
-const CACHE = 'zora-v1';
-const SHELL = ['./', 'index.html', 'css/app.css?v=1', 'js/config.js?v=1', 'js/astro.js?v=1', 'js/data.js?v=1', 'js/model.js?v=1', 'js/app.js?v=1', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+// ZORE – offline cache rozhrania (dáta o počasí sa vždy načítajú zo siete)
+const CACHE = 'zore-v2';
+const SHELL = ['./', 'index.html', 'css/app.css?v=2', 'js/config.js?v=2', 'js/astro.js?v=2', 'js/data.js?v=2', 'js/model.js?v=2', 'js/app.js?v=2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
