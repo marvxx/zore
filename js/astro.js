@@ -52,6 +52,24 @@ const Astro = (() => {
     return null;
   }
 
+  // všetky prechody výšky h v [a,b] pre Slnko alebo Mesiac (krok 2 min, potom spresnenie na minútu)
+  function crossings(body, a, b, lat, lon, h) {
+    const f = body === 'moon' ? moon : sun, out = [];
+    let pt = a, pv = f(a, lat, lon).alt - h;
+    for (let t = a + 12e4; t <= b; t += 12e4) {
+      const v = f(t, lat, lon).alt - h;
+      if ((pv < 0) !== (v < 0)) {
+        let lo = pt, hi = t; // bisekcia
+        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2, mv = f(m, lat, lon).alt - h; if ((mv < 0) === (pv < 0)) lo = m; else hi = m; }
+        out.push({ t: Math.round(hi / 6e4) * 6e4, rise: v > 0 });
+      }
+      pt = t; pv = v;
+    }
+    return out;
+  }
+  // magnetická deklinácia na Slovensku (WMM, ~2026): ~5,3° na západe, ~6,3° na východe
+  const declination = (lat, lon) => 5.3 + 0.22 * (lon - 17);
+
   // geomagnetická šírka (dipólový model, severný geomagnetický pól ~80,8° s. š., 72,6° z. d.)
   const magLat = (lat, lon) => Math.asin(Math.sin(lat * RAD) * Math.sin(80.8 * RAD) +
     Math.cos(lat * RAD) * Math.cos(80.8 * RAD) * Math.cos((lon + 72.6) * RAD)) / RAD;
@@ -68,5 +86,5 @@ const Astro = (() => {
     return 12742 * Math.asin(Math.sqrt(x));
   }
 
-  return { sun, moon, moonPhase, sunCross, magLat, destination, distanceKm };
+  return { sun, moon, moonPhase, sunCross, crossings, declination, magLat, destination, distanceKm };
 })();

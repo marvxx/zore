@@ -1,0 +1,41 @@
+/* ZORE – Slnko a Mesiac */
+.sunhead{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 0 6px}
+.back{display:inline-flex;align-items:center;gap:2px;color:var(--mute);text-decoration:none;font-family:var(--serif);letter-spacing:.12em;font-size:15px}
+.sunplace{text-align:center;line-height:1.2}
+.sunplace b{display:block;font-family:var(--serif);font-size:21px;font-weight:600}
+.sunplace small{color:var(--mute);font-size:12px}
+.iconbtn{height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:22px;padding:0 8px}
+.pill{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 16px}
+.pill.big{font-size:16px;padding:0 20px}
+.dayrow{display:grid;grid-template-columns:44px 1fr 44px auto;gap:8px;margin-top:12px}
+.dayrow input{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font-size:16px;text-align:center}
+.sunseg{margin-top:12px}
+.dialcard{position:relative;padding:10px;margin-top:2px}
+#dial{width:100%;max-width:560px;display:block;margin:0 auto;aspect-ratio:1;touch-action:manipulation}
+.aim{margin:8px auto 2px;max-width:420px;text-align:center;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.5}
+.mapcard{position:relative;height:min(70vh,560px);overflow:hidden;touch-action:none;cursor:grab;background:#cfd6c5}
+.tiles{position:absolute;inset:0}
+.tiles img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;filter:saturate(.85)}
+:root:not([data-theme=light]) .tiles img{filter:saturate(.7) brightness(.82)}
+.mapsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:22px}
+.attr{position:absolute;right:6px;bottom:4px;font-size:10px;background:rgba(255,255,255,.75);color:#333;padding:1px 5px;border-radius:4px}
+.attr a{color:#333}
+.compassbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
+#heading{color:var(--mute);font-size:14px}
+.timecard{margin-top:12px;padding:12px 16px}
+.trow{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.trow b{font-family:var(--serif);font-size:24px}
+.trow span{color:var(--mute);font-size:14px}
+#time{width:100%;margin:10px 0 0;accent-color:#ffb47a}
+.sunlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:1px;border-left:4px solid var(--line)}
+.fact span{color:var(--mute);font-size:13px}
+.fact b{font-size:19px;font-weight:600}
+.fact small{color:var(--mute);font-size:13px}
+.fact.rise{border-left-color:#ffb47a}.fact.set{border-left-color:#ff7f8e}.fact.gold{border-left-color:#ffd27a}.fact.blue{border-left-color:#3c58b0}.fact.moon{border-left-color:#c9cfdc}
+details.how.card{margin:16px 0 40px;padding:6px 16px 12px}
+details.how.card summary{padding:8px 0;font-size:15px}
+details.how.card p{font-size:14px;color:var(--mute);margin:8px 0}
+details.how.card b{color:var(--ink)}

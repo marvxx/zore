@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZORE – Slnko a Mesiac</title>
+<meta name="theme-color" content="#0b0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css?v=10">
+<link rel="stylesheet" href="css/sun.css?v=10">
+<script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="sunpage">
+<div class="wrap">
+<header class="sunhead">
+  <a class="back" href="./" aria-label="Späť na predpoveď"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>ZORE</a>
+  <div class="sunplace"><b id="pname">–</b><small id="pmeta"></small></div>
+  <button id="sgeo" type="button" class="iconbtn" aria-label="Moja poloha" title="Moja poloha"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1v4M11 17v4M1 11h4M17 11h4"/></svg></button>
+</header>
+
+<div class="dayrow">
+  <button type="button" id="dprev" class="iconbtn" aria-label="Predchádzajúci deň">‹</button>
+  <input type="date" id="date" aria-label="Dátum">
+  <button type="button" id="dnext" class="iconbtn" aria-label="Nasledujúci deň">›</button>
+  <button type="button" id="dtoday" class="pill">Dnes</button>
+</div>
+
+<div class="seg sunseg" role="group" aria-label="Zobrazenie">
+  <button type="button" data-view="dial" aria-pressed="true">Kompas</button>
+  <button type="button" data-view="map" aria-pressed="false">Mapa</button>
+</div>
+
+<div id="dialwrap" class="card dialcard">
+  <svg id="dial" viewBox="-200 -200 400 400" role="img" aria-label="Dráha Slnka a Mesiaca na oblohe"></svg>
+  <div id="aim" class="aim" hidden></div>
+</div>
+<div id="mapwrap" class="card mapcard" hidden>
+  <div id="tiles" class="tiles"></div>
+  <svg id="mapsvg" class="mapsvg"></svg>
+  <div class="zoom"><button type="button" id="zin" aria-label="Priblížiť">+</button><button type="button" id="zout" aria-label="Oddialiť">−</button></div>
+  <small class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)</small>
+</div>
+
+<div class="compassbar">
+  <button type="button" id="compass" class="pill big">🧭 Zapnúť kompas</button>
+  <span id="heading" class="tnum"></span>
+</div>
+
+<div class="card timecard">
+  <div class="trow"><b id="tlabel" class="tnum">–</b><span id="tsun" class="tnum"></span></div>
+  <input type="range" id="time" min="0" max="1439" step="1" aria-label="Čas">
+  <div class="ticks tnum"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 h</span></div>
+</div>
+
+<div class="sunlist" id="facts"></div>
+
+<details class="how card">
+  <summary>Ako to používať</summary>
+  <p><b>Kompas:</b> stred je miesto, kde stojíte, okraj kruhu je obzor, stred je nad hlavou. Žltý oblúk je dráha Slnka v daný deň, bodkovaný sivý Mesiaca. Čiary ukazujú smer východu a západu.</p>
+  <p><b>Zapnúť kompas:</b> ťuknite a povoľte prístup. Držte mobil naplocho a kruh sa otočí tak, že hore je smer, kam mobil mieri. Kompas v telefóne má presnosť asi ±5–15°, ruší ho kov a auto; ak blúdi, opíšte mobilom vo vzduchu osmičku. Magnetickú odchýlku (~5–6° na Slovensku) dopočítavame.</p>
+  <p><b>Mapa:</b> čiary vedú od vášho miesta smerom k východu a západu Slnka a Mesiaca – uvidíte, nad ktorým kopcom vyjde.</p>
+  <p><b>Obmedzenie:</b> časy aj smery platia pre rovný obzor. Ak je v smere východu vysoký kopec, Slnko sa ukáže o niečo neskôr a viac na juh.</p>
+</details>
+</div>
+<script src="js/astro.js?v=10"></script>
+<script src="js/data.js?v=10"></script>
+<script src="js/sun.js?v=10"></script>
+</body>
+</html>
