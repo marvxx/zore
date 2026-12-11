@@ -60,8 +60,8 @@ const Astro = (() => {
       const v = f(t, lat, lon).alt - h;
       if ((pv < 0) !== (v < 0)) {
         let lo = pt, hi = t; // bisekcia
-        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2, mv = f(m, lat, lon).alt - h; if ((mv < 0) === (pv < 0)) lo = m; else hi = m; }
-        out.push({ t: Math.round(hi / 6e4) * 6e4, rise: v > 0 });
+        for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2, mv = f(m, lat, lon).alt - h; if ((mv < 0) === (pv < 0)) lo = m; else hi = m; }
+        out.push({ t: Math.round(hi / 1e3) * 1e3, rise: v > 0 });
       }
       pt = t; pv = v;
     }

@@ -6,7 +6,7 @@
   const RAD = Math.PI / 180;
   const DIRS = ['S', 'SSV', 'SV', 'VSV', 'V', 'VJV', 'JV', 'JJV', 'J', 'JJZ', 'JZ', 'ZJZ', 'Z', 'ZSZ', 'SZ', 'SSZ'];
   const dirName = az => DIRS[Math.round(az / 22.5) % 16];
-  const fmt = ms => ms == null ? '–' : new Date(ms).toLocaleTimeString('sk-SK', { hour: 'numeric', minute: '2-digit' });
+  const fmt = ms => ms == null ? '–' : new Date(Math.round(ms / 6e4) * 6e4).toLocaleTimeString('sk-SK', { hour: 'numeric', minute: '2-digit' });
   const pad = n => String(n).padStart(2, '0');
   const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -204,6 +204,19 @@
     const dir = a => `<span class="dir">${arrow(a)}${dirName(a)} ${Math.round(a)}°</span>`;
     const hero = (k, name, ms, a, none) => `<div class="hero ${k}">${ico(k)}<span class="lab">${name}</span><b class="tnum">${ms ? fmt(ms) : '–'}</b>${ms ? dir(a) : `<span class="dir">${none}</span>`}</div>`;
     const row = (k, name, val, sub) => `<div class="row">${ico(k, k)}<span class="lab">${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${val}</b></div>`;
+    // dĺžka dňa a zmena oproti včerajšku
+    const dayLen = (d0, d1) => { const x = Astro.crossings('sun', d0, d1, lat, lon, -0.833), r = x.find(c => c.rise), z = x.find(c => !c.rise); return r && z ? z.t - r.t : null; };
+    const lenRow = len => {
+      const y0 = new Date(st.d0); y0.setDate(y0.getDate() - 1);
+      const prev = dayLen(y0.getTime(), st.d0), diff = len != null && prev != null ? Math.round((len - prev) / 1000) : null;
+      let trend = '', sub = '';
+      if (diff != null) {
+        const up = diff > 0, a = Math.abs(diff), txt = a >= 60 ? `${Math.floor(a / 60)} min ${a % 60} s` : `${a} s`;
+        trend = a < 10 ? '' : `<span class="trend ${up ? 'up' : 'down'}" title="${up ? 'Deň sa predlžuje' : 'Deň sa skracuje'}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${up ? 'M6 2 11 9H1z' : 'M6 10 11 3H1z'}" fill="currentColor"/></svg></span>`;
+        sub = a < 10 ? 'takmer rovnako ako včera (slnovrat)' : `${up ? 'pribúda' : 'ubúda'} ${txt} denne`;
+      }
+      return `<div class="row">${ico('len', 'len')}<span class="lab">Dĺžka dňa${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${trend}${len ? `${Math.floor(len / 36e5)} h ${Math.round(len % 36e5 / 6e4)} min` : '–'}</b></div>`;
+    };
     const rng = (a, b) => a && b ? `${fmt(a)} – ${fmt(b)}` : '–';
     const ph = D.ill.phase, ill = D.ill.ill;
     $('#facts').innerHTML = `
@@ -216,7 +229,7 @@
           ${row('blue', 'Modrá hodina', rng(D.blueAm[0], D.blueAm[1]), 'ráno')}
           ${row('blue', 'Modrá hodina', rng(D.bluePm[0], D.bluePm[1]), 'večer')}
           ${row('noon', 'Slnko najvyššie', fmt(D.noon.t), `${Math.round(D.noon.alt)}° nad obzorom`)}
-          ${row('len', 'Dĺžka dňa', len ? `${Math.floor(len / 36e5)} h ${Math.round(len % 36e5 / 6e4)} min` : '–', '')}
+          ${lenRow(len)}
         </div>
       </div>
       <div class="card moonsum">
