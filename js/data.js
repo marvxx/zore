@@ -1,7 +1,7 @@
 // ZORE – vyhliadky a obrys Slovenska
 'use strict';
 const PLACES = [
-  // [názov, šírka, dĺžka, výška m n. m., pohorie]
+  // [názov, šírka, dĺžka, výška m n. m., pohorie, úroveň] – úroveň 2 = len v mape „Moje okolie“
   ['Lomnický štít', 49.1953, 20.2133, 2634, 'Vysoké Tatry'],
   ['Kriváň', 49.1625, 19.9999, 2494, 'Vysoké Tatry'],
   ['Chopok', 48.9447, 19.5902, 2024, 'Nízke Tatry'],
@@ -19,16 +19,16 @@ const PLACES = [
   ['Spišský hrad', 49.0003, 20.7681, 634, 'Spiš'],
   ['Zobor', 48.3459, 18.1084, 587, 'Tribeč'],
   ['Záruby', 48.5237, 17.3926, 768, 'Malé Karpaty'],
-  ['Vysoká', 48.4178, 17.2171, 754, 'Malé Karpaty'],
+  ['Vysoká', 48.4178, 17.2171, 754, 'Malé Karpaty', 2],
   ['Veľká Homoľa', 48.3632, 17.2611, 709, 'Malé Karpaty'],
-  ['Čierna skala', 48.4992, 17.3425, 662, 'Malé Karpaty'],
-  ['Klokoč', 48.4744, 17.3121, 661, 'Malé Karpaty'],
-  ['Somár', 48.3101, 17.1539, 645, 'Malé Karpaty'],
-  ['Kukla', 48.3837, 17.3172, 541, 'Malé Karpaty'],
+  ['Čierna skala', 48.4992, 17.3425, 662, 'Malé Karpaty', 2],
+  ['Klokoč', 48.4744, 17.3121, 661, 'Malé Karpaty', 2],
+  ['Somár', 48.3101, 17.1539, 645, 'Malé Karpaty', 2],
+  ['Kukla', 48.3837, 17.3172, 541, 'Malé Karpaty', 2],
   ['Devínska Kobyla', 48.1906, 16.9955, 514, 'Malé Karpaty'],
-  ['Bratislava – Kamzík', 48.1819, 17.0929, 434, 'Malé Karpaty'],
-  ['Bohdanovce nad Trnavou', 48.4300, 17.5447, 169, 'Trnavská pahorkatina'],
-].map(([name, lat, lon, elev, area]) => ({ name, lat, lon, elev, area }));
+  ['Bratislava – Kamzík', 48.1819, 17.0929, 434, 'Malé Karpaty', 2],
+  ['Bohdanovce nad Trnavou', 48.4300, 17.5447, 169, 'Trnavská pahorkatina', 2],
+].map(([name, lat, lon, elev, area, tier = 1]) => ({ name, lat, lon, elev, area, tier }));
 
 
 // zjednodušený obrys SR [dĺžka, šírka] (Natural Earth, verejná doména)

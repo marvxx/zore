@@ -248,13 +248,13 @@
       const e = m.A.days[st.mapDay] && m.A.days[st.mapDay].ev.find(x => x.key === st.mapEv);
       return { ...m.loc, s: e ? e.score : null, past: !!(e && e.past), fav: isFav(m.loc) && !isPreset(m.loc) };
     });
-    if (near) items = items.filter(it => nearKm(it) <= NEAR_KM);
+    items = near ? items.filter(it => nearKm(it) <= NEAR_KM) : items.filter(it => it.tier !== 2 || it.fav);
     st.mapItems = items;
     const rank = [...items].sort((a, b) => (b.s ?? -1) - (a.s ?? -1));
     const opt = (a, cur) => a.map(([v, t]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`).join('');
     const where = near ? `do ${NEAR_KM} km od miesta ${esc(st.loc.name)}` : '';
     const nearNote = near ? (items.length < 3 ? `<p class="note">V okolí ${NEAR_KM} km sú len ${items.length} vyhliadky. Vyhľadaj kopec a ťukni na „☆ Pridať do mapy“.</p>` : `<p class="note">Vyhliadky ${where}.</p>`) : '';
-    box.innerHTML = head + `<div class="seg" role="group" aria-label="Rozsah mapy"><button type="button" data-mode="sk" aria-pressed="${!near}">Slovensko</button><button type="button" data-mode="near" aria-pressed="${!!near}">Okolie</button></div>
+    box.innerHTML = head + `<div class="seg" role="group" aria-label="Rozsah mapy"><button type="button" data-mode="sk" aria-pressed="${!near}">Slovensko</button><button type="button" data-mode="near" aria-pressed="${!!near}">Moje okolie</button></div>
       <div class="maptools"><select id="md" aria-label="Deň">${opt([[0, 'Dnes'], [1, 'Zajtra'], [2, 'Pozajtra']], st.mapDay)}</select>
       <select id="me" aria-label="Podmienky">${opt(evs, st.mapEv)}</select></div>
       <div class="mapgrid"><div class="card mapfig${near ? ' near' : ''}"><svg id="msvg" role="img" aria-label="Mapa so skóre vyhliadok"></svg></div>
