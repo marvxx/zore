@@ -4,6 +4,7 @@
 .sunplace{text-align:center;line-height:1.2}
 .sunplace b{display:block;font-family:var(--serif);font-size:21px;font-weight:600}
 .sunplace small{color:var(--mute);font-size:12px}
+.swap{border:0;background:none;padding:0;color:var(--dawn1);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .iconbtn{height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:22px;padding:0 8px}
 .pill{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 16px}
 .pill.big{font-size:16px;padding:0 20px}

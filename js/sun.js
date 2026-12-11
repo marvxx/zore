@@ -16,9 +16,14 @@
   let start = PLACES.find(p => p.name === 'Veľký Choč');
   try { const s = JSON.parse(localStorage.getItem('zore-loc')); if (s && s.name && isFinite(s.lat)) start = s; } catch (e) { }
   st.loc = start;
-  function showPlace() {
+  const saved = start; // miesto zvolené v hlavnej predpovedi
+  function showPlace(note) {
     $('#pname').textContent = st.loc.name;
-    $('#pmeta').textContent = `${st.loc.lat.toFixed(4)}, ${st.loc.lon.toFixed(4)}${st.loc.elev > -500 ? ' · ' + Math.round(st.loc.elev) + ' m' : ''}`;
+    const coords = `${st.loc.lat.toFixed(4)}, ${st.loc.lon.toFixed(4)}${st.loc.elev > -500 ? ' · ' + Math.round(st.loc.elev) + ' m' : ''}`;
+    const other = st.loc.gps ? saved : st.gps;
+    $('#pmeta').innerHTML = (st.loc.gps ? '📍 ' : '') + esc(note || coords) +
+      (other && !note ? ` · <button type="button" class="swap" id="swap">⇄ ${esc(other.gps ? 'moja poloha' : other.name)}</button>` : '');
+    const sw = $('#swap'); if (sw) sw.onclick = () => { st.loc = other; st.panX = st.panY = 0; showPlace(); setDay(new Date(st.d0), true); };
   }
 
   // ---------------- výpočet dňa ----------------
@@ -412,15 +417,27 @@
     draw();
   }));
   new ResizeObserver(() => { if (st.view === 'map') drawMap(); }).observe($('#mapwrap'));
-  $('#sgeo').addEventListener('click', () => {
+  // aktuálna poloha z GPS (+ názov obce a nadmorská výška)
+  function locate(auto) {
     if (!navigator.geolocation) return;
-    $('#pmeta').textContent = 'Zisťujem polohu…';
-    navigator.geolocation.getCurrentPosition(p => {
-      st.loc = { name: 'Moja poloha', lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5), elev: p.coords.altitude ?? -9999 };
-      st.panX = st.panY = 0; showPlace(); setDay(new Date(st.d0), true);
-    }, () => { showPlace(); $('#pmeta').textContent += ' · polohu sa nepodarilo zistiť'; }, { enableHighAccuracy: true, timeout: 15000 });
-  });
+    if (!auto) showPlace('Zisťujem polohu…');
+    navigator.geolocation.getCurrentPosition(async p => {
+      const lat = +p.coords.latitude.toFixed(5), lon = +p.coords.longitude.toFixed(5);
+      const g = { name: 'Moja poloha', lat, lon, elev: -9999, gps: true };
+      st.gps = g; st.loc = g; st.panX = st.panY = 0; showPlace(); setDay(new Date(st.d0), true);
+      const [el, rev] = await Promise.allSettled([
+        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`).then(r => r.json()),
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=sk&lat=${lat}&lon=${lon}`).then(r => r.json()),
+      ]);
+      if (el.status === 'fulfilled' && el.value.elevation) g.elev = el.value.elevation[0];
+      if (rev.status === 'fulfilled' && rev.value.address) { const a = rev.value.address; g.name = a.village || a.town || a.city || a.municipality || a.hamlet || a.suburb || g.name; }
+      if (st.loc === g) showPlace();
+    }, () => { if (!auto) { showPlace(); $('#pmeta').append(' · polohu sa nepodarilo zistiť'); } },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 120000 });
+  }
+  $('#sgeo').addEventListener('click', () => locate(false));
 
   showPlace();
   setDay(new Date(), false);
+  locate(true);
 })();

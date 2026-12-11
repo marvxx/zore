@@ -1,6 +1,6 @@
 // ZORE – offline cache rozhrania (dáta o počasí sa vždy načítajú zo siete)
-const CACHE = 'zore-v14';
-const SHELL = ['./', 'index.html', 'css/app.css?v=14', 'js/config.js?v=14', 'js/astro.js?v=14', 'js/data.js?v=14', 'js/model.js?v=14', 'js/app.js?v=14', 'slnko.html', 'css/sun.css?v=14', 'js/sun.js?v=14', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'zore-v15';
+const SHELL = ['./', 'index.html', 'css/app.css?v=15', 'js/config.js?v=15', 'js/astro.js?v=15', 'js/data.js?v=15', 'js/model.js?v=15', 'js/app.js?v=15', 'slnko.html', 'css/sun.css?v=15', 'js/sun.js?v=15', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
