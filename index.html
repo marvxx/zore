@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zora – predpoveď pre fotografov</title>
+<meta name="description" content="Predpoveď fotografických podmienok na Slovensku: farebný východ a západ, ranná hmla, more hmly, nočná obloha a polárna žiara.">
+<meta name="theme-color" content="#0b0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zora">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css?v=1">
+<script>try{const t=localStorage.getItem('zora-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="./" aria-label="Zora – úvod">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb47a"/><stop offset="1" stop-color="#ff7f8e"/></linearGradient></defs>
+      <path d="M12 40a20 20 0 0 1 40 0z" fill="url(#lg)"/><path d="M6 46h52" stroke="#f3efe8" stroke-width="3.2" stroke-linecap="round"/><path d="M14 53h36M22 59h20" stroke="#8e96a8" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M32 8v7M14.5 15.5l5 5M49.5 15.5l-5 5" stroke="url(#lg)" stroke-width="3.2" stroke-linecap="round"/></svg>
+    <span><b>zora</b><small>svetlo nad Slovenskom</small></span>
+  </a>
+  <div class="find">
+    <input id="q" type="search" placeholder="Hľadať miesto alebo vrch" aria-label="Hľadať miesto" autocomplete="off" enterkeyhint="search">
+    <button id="list" type="button" aria-label="Vyhliadky" title="Vyhliadky"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 20l7-12 4 6 3-4 6 10z"/></svg></button>
+    <button id="geo" type="button" aria-label="Moja poloha" title="Moja poloha"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1v4M11 17v4M1 11h4M17 11h4"/></svg></button>
+    <div id="hits" hidden></div>
+  </div>
+</header>
+
+<main id="app"><p class="msg">Načítavam predpoveď…</p></main>
+
+<section id="cams"></section>
+<section id="map"></section>
+
+<section id="pojmy">
+  <h2>Ako to čítať</h2>
+  <div class="terms">
+    <details id="t-skore"><summary>Skóre</summary><p>Odhad šance, že podmienky budú fotogenické. 0–39 % slabé, 40–64 % slušné, od 65 % výborné. Počíta sa z modelovej predpovede počasia, je to pravdepodobnosť, nie záruka.</p></details>
+    <details id="t-farby"><summary>Farebný východ a západ</summary><p>Obloha zahorí, keď nízke slnko zospodu nasvieti mraky nad vami. Treba naraz dve veci: stredné a vysoké mraky ako „plátno“ a voľný obzor smerom k slnku, aby sa k nim svetlo dostalo.<br><b>Ako počítame:</b> oblačnosť hore (ideálne 30–70 %), nízka oblačnosť nad vami a oblačnosť v bodoch 30–260 km smerom k slnku. Hodnoty sa interpolujú presne na minútu východu či západu.</p></details>
+    <details id="t-platno"><summary>Plátno a priezor</summary><p><b>Plátno</b> je stredná a vysoká oblačnosť, na ktorej sa farby zobrazia. Bez nej je obloha len čisto zlatá, pri úplnom zatiahnutí sa svetlo pod mraky nedostane. <b>Priezor</b> je voľný pás oblohy pri obzore smerom k slnku – ak tam ležia nízke mraky, lúče sa zastavia skôr, ako nasvietia mraky nad vami.</p></details>
+    <details id="t-vrstvy"><summary>Nízka, stredná a vysoká oblačnosť</summary><p>Nízka do 2 km (slohy, hmla, šedá deka), stredná 2–6 km (altokumuly, „baránky“), vysoká nad 6 km (cirry, riasy). Pre farby sú najlepšie stredné a vysoké mraky, nízke skôr zakrývajú.</p></details>
+    <details id="t-hmla"><summary>Ranná hmla</summary><p>Radiačná hmla pri zemi. Za jasnej a bezveternej noci zem vyžiari teplo, vzduch pri nej vychladne na rosný bod a para skondenzuje. Drží sa v dolinách, pri riekach a na lúkach, po východe slnka sa zvyčajne rozpustí.<br><b>Ako počítame:</b> rozdiel teploty a rosného bodu pred svitaním, vietor, jasná noc a modelová dohľadnosť.</p></details>
+    <details id="t-more"><summary>More hmly</summary><p>Pohľad zhora na vrstvu hmly či nízkej oblačnosti, z ktorej trčia vrcholy. Potrebuje teplotnú inverziu a vyhliadku vyššie, ako siaha horná hranica vrstvy – preto ho pri miestach pod 350 m nehodnotíme.<br><b>Ako počítame:</b> oblačnosť v tlakových hladinách pod a nad výškou vyhliadky a sila inverzie.</p></details>
+    <details id="t-inverzia"><summary>Teplotná inverzia</summary><p>Stav, keď je vo výške teplejšie ako dole. Studený vlhký vzduch zostane uväznený v kotlinách ako pod pokrievkou – dole je sivo a mrzne, na kopcoch slnko. Na Slovensku typická v zime v kotlinách (Liptov, Spiš, Turiec, Pohronie).</p></details>
+    <details id="t-rosny"><summary>Rosný bod</summary><p>Teplota, na ktorú musí vzduch vychladnúť, aby z neho začala kondenzovať voda. Čím menší rozdiel medzi teplotou a rosným bodom, tým je vzduch nasýtenejší. Pod 1,5 °C je hmla veľmi pravdepodobná.</p></details>
+    <details id="t-hladiny"><summary>Tlakové hladiny</summary><p>Modely počítajú atmosféru vo vrstvách podľa tlaku. 925 hPa leží zhruba v 750 m, 850 hPa okolo 1 500 m, 700 hPa okolo 3 000 m a 600 hPa okolo 4 200 m – presná výška sa deň čo deň mení.</p></details>
+    <details id="t-noc"><summary>Nočná obloha</summary><p>Hviezdy a Mliečna dráha: rozhoduje jasno a tma. Hodnotíme hodiny, keď je slnko viac ako 15° pod obzorom, a hľadáme najlepšie trojhodinové okno. Mesiac penalizujeme len vtedy, keď je nad obzorom, podľa jeho osvetlenia a výšky.</p></details>
+    <details id="t-zlata"><summary>Zlatá a modrá hodina</summary><p><b>Modrá hodina</b>: slnko 4–6° pod obzorom, obloha sýto modrá, svetlá miest už svietia. <b>Zlatá hodina</b>: slnko od 4° pod do 6° nad obzorom, teplé mäkké svetlo a dlhé tiene.</p></details>
+    <details id="t-zara"><summary>Polárna žiara a Kp index</summary><p>Kp (0–9) hovorí, ako veľmi je rozkolísané magnetické pole Zeme. Na Slovensku treba zhruba Kp 7 a viac a aj tak je žiara len nízko nad severným obzorom. Riadok sa preto zobrazí, len keď sa blíži geomagnetická búrka.<br><b>Ako počítame:</b> predpoveď Kp od NOAA pre vašu geomagnetickú šírku, oblačnosť po hodinách, tma a Mesiac.</p></details>
+  </div>
+</section>
+
+<footer>
+  <p>Skóre je odhad z predpovede počasia, nie záruka. Hory si vždy overte aj inými zdrojmi.</p>
+  <p>Dáta: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Kp: <a href="https://www.swpc.noaa.gov/" target="_blank" rel="noopener">NOAA SWPC</a> · Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a></p>
+  <p><button class="theme" id="theme" type="button">Prepnúť svetlý / tmavý režim</button></p>
+</footer>
+</div>
+<script src="js/config.js?v=1"></script>
+<script src="js/astro.js?v=1"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/model.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>

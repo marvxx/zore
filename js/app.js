@@ -1,0 +1,350 @@
+// Zora – rozhranie
+'use strict';
+(() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const scoreCol = s => s >= 65 ? 'var(--hi)' : s >= 40 ? 'var(--mid)' : 'var(--lo)';
+  const scoreWord = s => s >= 65 ? 'výborné' : s >= 40 ? 'slušné' : 'slabé';
+  const fmtT = (ms, tz) => ms == null ? '–' : new Intl.DateTimeFormat('sk-SK', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(ms);
+  const fmtD = (ms, tz) => new Intl.DateTimeFormat('sk-SK', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: tz }).format(ms);
+  const HELP = { color: 't-farby', fog: 't-hmla', sea: 't-more', night: 't-noc', aurora: 't-zara' };
+  const CAPTION = {
+    color: 'Vľavo stojíte vy, vpravo je slnko na obzore. Farby vzniknú, keď lúč (prerušovaná čiara) prejde popod mraky a zospodu nasvieti stredné a vysoké mraky nad vami. Nasvietené mraky sú lososové, ostatné sivé.',
+    fog: 'Pruhy sú mraky v jednotlivých výškach – dlhší pruh, viac mrakov. Zelená čiara je výška miesta. Krivka vpravo je teplota: keď sa smerom hore stáča doprava, inverzia drží hmlu dole.',
+    sea: 'Pruhy sú mraky v jednotlivých výškach – dlhší pruh, viac mrakov. Zelená čiara je výška vyhliadky. Krivka vpravo je teplota: keď sa smerom hore stáča doprava, inverzia drží hmlu dole.',
+    night: 'Stĺpce sú oblačnosť v tmavých hodinách noci, svetlejšie orámované je najlepšie okno. Bodkovaná krivka je výška Mesiaca nad obzorom.',
+    aurora: 'Zelené stĺpce zhora ukazujú silu aktivity pre toto miesto, sivé zdola oblačnosť. Orámovaná je najlepšia hodina.',
+  };
+
+  const st = { loc: null, F: null, A: null, day: 0, sel: null, want: null, map: null, mapDay: 0, mapEv: 's', rankAll: false };
+
+  // ---------------- načítanie miesta ----------------
+  async function load(loc) {
+    st.loc = loc;
+    $('#app').innerHTML = `<p class="msg">Načítavam predpoveď pre ${esc(loc.name)}…</p>`;
+    try { localStorage.setItem('zora-loc', JSON.stringify(loc)); } catch (e) { }
+    loadCams(loc);
+    try {
+      const F = await Model.loadOne(loc);
+      if (st.loc !== loc) return;
+      st.F = F; st.loc = F.loc; st.A = Model.analyse(F);
+      try { localStorage.setItem('zora-loc', JSON.stringify(F.loc)); } catch (e) { }
+      const live = d => d.ev.filter(e => e.score != null && !e.past);
+      let pick = st.want && st.A.days.flatMap(live).find(e => e.id === st.want);
+      if (!pick) pick = st.A.best || st.A.days.flatMap(live)[0];
+      st.want = null;
+      st.day = pick ? +pick.id[0] : 0; st.sel = pick ? pick.id : null;
+      render(true);
+      if (st.map) renderMap();
+    } catch (e) {
+      $('#app').innerHTML = `<p class="msg">Predpoveď sa nepodarilo načítať (${esc(e.message)}). Skúste to znova o chvíľu.</p>`;
+    }
+  }
+
+  // ---------------- hlavný pohľad ----------------
+  function render(anim) {
+    const { F, A, loc } = st, tz = F.tz, day = A.days[st.day];
+    const list = day.ev.filter(e => e.score != null).sort((a, b) => a.past - b.past);
+    const area = loc.area ? ` · ${esc(loc.area)}` : '';
+    const best = A.best && A.best.score >= 40
+      ? `Najlepšia šanca: <b>${esc(A.best.day.toLowerCase())} ${esc(A.best.name.toLowerCase())} ${A.best.score} %</b>`
+      : 'Najbližšie tri dni tu na výnimočné podmienky nevyzerá.';
+    $('#app').innerHTML = `
+      <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}</div><p class="best">${best}</p></div>
+      <div class="days">${A.days.map((d, i) => {
+        const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
+        return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
+      }).join('')}</div>
+      ${lightStrip(day, tz)}
+      <div class="evs">${list.map((e, k) => eventCard(e, k, tz, anim)).join('') || '<p class="msg">Pre tento deň nemáme čo ukázať.</p>'}</div>`;
+    const svg = $('#fig');
+    if (svg) {
+      const e = list.find(x => x.id === st.sel);
+      if (st.ro) st.ro.disconnect();
+      st.ro = new ResizeObserver(() => drawFig(svg, e)); st.ro.observe(svg);
+    }
+  }
+
+  function eventCard(e, k, tz, anim) {
+    const open = e.id === st.sel, c = scoreCol(e.score);
+    let time = e.at ? fmtT(e.at, tz) : '';
+    if (e.sub) time = e.sub.replace('ráno', e.at ? fmtT(e.at, tz) : 'ráno');
+    if (e.kind === 'night' && e.window) time = `najlepšie ${fmtT(e.window[0], tz)}–${fmtT(e.window[1], tz)}`;
+    if (e.kind === 'aurora' && e.best) time = `najlepšie okolo ${fmtT(e.best, tz)}`;
+    if (e.past) time += ' · už prebehlo';
+    const det = open ? `<div class="det">${e.fig ? `<div class="fig"><svg id="fig" role="img" aria-label="Graf: ${esc(e.name)}"></svg></div>` : ''}
+      <ul class="why">${e.why.map(([cls, t]) => `<li class="${cls}">${esc(t)}</li>`).join('')}</ul>
+      <details class="how"><summary>Ako čítať graf</summary><p>${CAPTION[e.kind]} <a href="#${HELP[e.kind]}" data-term="${HELP[e.kind]}">Viac o pojme</a></p></details></div>` : '';
+    return `<div class="card ev${open ? ' open' : ''}${e.past ? ' past' : ''}" style="--c:${c};--w:${e.score}%;--k:${anim ? k : 0}">
+      <button type="button" data-id="${e.id}" aria-expanded="${open}"><span class="n"><b>${esc(e.name)}</b><small class="tnum">${esc(time)}</small></span>
+      <span class="s"><b class="tnum">${e.score} %</b><small>${scoreWord(e.score)}</small></span>
+      <span class="bar">${anim ? '<i></i>' : '<i style="animation:none"></i>'}</span></button>${det}</div>`;
+  }
+
+  // pás svetla počas dňa: noc / modrá / zlatá / deň
+  function lightStrip(day, tz) {
+    const L = day.light, d0 = day.date, x = ms => ms == null ? null : Math.max(0, Math.min(100, (ms - d0) / 864e5 * 100));
+    const seg = (a, b, col) => (a != null && b != null) ? `<span style="left:${x(a)}%;width:${x(b) - x(a)}%;background:${col}"></span>` : '';
+    const dayCol = 'linear-gradient(180deg,#5d7bc4,#8fa6d8)';
+    const gold = 'linear-gradient(90deg,#ffb47a,#ff8f80)';
+    const now = Date.now(), nowX = now > d0 && now < d0 + 864e5 ? `<span class="now" style="left:${x(now)}%"></span>` : '';
+    const strip = day.rise
+      ? seg(L.blueAm[0], L.blueAm[1], '#3c58b0') + seg(L.goldAm[0], L.goldAm[1], gold) + seg(L.goldAm[1], L.goldPm[0], dayCol) + seg(L.goldPm[0], L.goldPm[1], gold) + seg(L.bluePm[0], L.bluePm[1], '#3c58b0')
+      : '';
+    const r = (a, b) => `${fmtT(a, tz)}–${fmtT(b, tz)}`;
+    const chips = day.rise ? `
+      <span><i style="background:#3c58b0"></i>Modrá ${r(L.blueAm[0], L.blueAm[1])}</span>
+      <span><i style="background:#ffb47a"></i>Zlatá ${r(L.goldAm[0], L.goldAm[1])}</span>
+      <span>☀︎ ${fmtT(day.rise, tz)} – ${fmtT(day.set, tz)}</span>
+      <span><i style="background:#ffb47a"></i>Zlatá ${r(L.goldPm[0], L.goldPm[1])}</span>
+      <span><i style="background:#3c58b0"></i>Modrá ${r(L.bluePm[0], L.bluePm[1])}</span>` : '<span>Slnko dnes nevychádza alebo nezapadá.</span>';
+    return `<div class="card light"><div class="strip">${strip}${nowX}</div>
+      <div class="ticks tnum"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 h</span></div><div class="chips tnum">${chips}</div></div>`;
+  }
+
+  // ---------------- grafy ----------------
+  function drawFig(svg, e) {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !e) return;
+    const narrow = W < 520, F = st.F;
+    const T = (x, y, t, a = 'start', c = '#f3efe8', s = 12) => `<text x="${x}" y="${y}" fill="${c}" font-size="${s}" font-family="-apple-system,Segoe UI,Roboto,sans-serif" text-anchor="${a}">${esc(t)}</text>`;
+    const night = e.kind === 'night' || e.kind === 'aurora';
+    let o = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0e16"/><stop offset=".7" stop-color="#18203a"/><stop offset="1" stop-color="${night ? '#151b2e' : '#6a4c6e'}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#sky)"/>`;
+    const stars = n => { for (let k = 0; k < n; k++) o += `<circle cx="${(k * 137.5) % W}" cy="${(k * 71.3) % (H * .6)}" r="${k % 5 ? .9 : 1.5}" fill="#fff" opacity=".6"/>`; };
+
+    if (e.kind === 'color') {
+      const f = e.fig, g = H - 34, x0 = narrow ? 36 : Math.max(110, W * .13), x1 = W - 44;
+      const xs = [0, ...Model.PATH_KM].map(k => x0 + (x1 - x0) * k / 280);
+      const by = [g - 0.22 * (g - 20), g - 0.5 * (g - 20), g - 0.76 * (g - 20)];
+      const cols = [[f.L, f.M, f.H], ...f.prof];
+      o += `<circle cx="${x1 + 8}" cy="${g}" r="70" fill="#ffc58f" opacity=".14"/><circle cx="${x1 + 8}" cy="${g}" r="28" fill="#ffc58f"/>`;
+      o += `<path d="M${x1} ${g - 6} L${x0} ${by[1] + 14}" stroke="#ffc58f" stroke-width="2.5" stroke-dasharray="7 6" opacity="${(f.score / 100 * .8 + .15).toFixed(2)}"/>`;
+      cols.forEach((c, j) => c.forEach((v, b) => {
+        if (v < 5) return;
+        const w = (x1 - x0) / 6, lit = b > 0 && f.score >= 50;
+        for (let k = 0; k < 3; k++) o += `<ellipse cx="${xs[j] + (k - 1) * w * .3}" cy="${by[b] - (k % 2) * 6}" rx="${w * .34}" ry="${b === 2 ? 5 : 11}" fill="${lit ? (b === 2 ? '#ffc9b5' : '#ff9e86') : '#8e96a8'}" opacity="${(v / 100 * .85).toFixed(2)}"/>`;
+      }));
+      o += `<path d="M0 ${g} L${W * .3} ${g - 6} L${W * .55} ${g - 2} L${W} ${g} L${W} ${H} L0 ${H}z" fill="#07090f"/>`;
+      o += `<path d="M${x0 - 9} ${g} l9 -13 l9 13z" fill="#f3efe8"/>` + T(x0, g + 18, 'Vy', narrow ? 'start' : 'middle');
+      if (!narrow) {
+        ['nízka', 'stredná', 'vysoká'].forEach((l, b) => o += T(10, by[b] + 4, l, 'start', '#8e96a8'));
+        Model.PATH_KM.slice(0, 4).forEach((k, j) => o += T(xs[j + 1], g + 18, k + ' km', 'middle', '#8e96a8'));
+      }
+      o += T(W - 10, g + 18, `Slnko ${Model.dirName(f.az)}`, 'end', '#ffc58f');
+    } else if ((e.kind === 'sea' || e.kind === 'fog') && e.fig) {
+      const E = st.loc.elev, top = Math.max(E + 1000, 3200);
+      const lv = Model.levelsAt(F, e.fig.j).filter(q => q.z <= top);
+      const yz = v => H - 22 - (H - 46) * v / top, x0 = narrow ? 12 : 68, xm = x0 + (W - x0) * .55;
+      o += `<path d="M0 ${H} L0 ${yz(E * .3)} L${x0 + 26} ${yz(E)} L${x0 + 66} ${yz(E * .4)} L${xm * .85} ${yz(E * .15)} L${W} ${yz(E * .25)} L${W} ${H}z" fill="#07090f"/>`;
+      lv.forEach(q => {
+        const y = yz(q.z);
+        o += `<rect x="${x0}" y="${y - 8}" width="${Math.max(2, (xm - x0) * q.c / 100)}" height="16" rx="8" fill="#f3efe8" opacity="${(.2 + .6 * q.c / 100).toFixed(2)}"/>`;
+        if (!narrow) o += T(8, y + 4, Math.round(q.z) + ' m', 'start', '#8e96a8');
+      });
+      const ts = lv.map(q => q.t), tmin = Math.min(...ts) - 1, tmax = Math.max(...ts) + 1, xt = t => xm + 22 + (W - xm - 44) * (t - tmin) / (tmax - tmin);
+      o += `<polyline points="${lv.map(q => xt(q.t) + ',' + yz(q.z)).join(' ')}" fill="none" stroke="#ffb47a" stroke-width="2.5"/>`;
+      lv.forEach(q => o += `<circle cx="${xt(q.t)}" cy="${yz(q.z)}" r="3.5" fill="#ffb47a"/>` + (narrow ? '' : T(xt(q.t) + 7, yz(q.z) - 6, Math.round(q.t) + '°', 'start', '#ffb47a', 11)));
+      o += T(W - 10, 20, 'teplota', 'end', '#ffb47a') + T(x0, 20, 'oblačnosť v hladinách', 'start', '#8e96a8');
+      o += `<line x1="${x0}" x2="${W}" y1="${yz(E)}" y2="${yz(E)}" stroke="#8fdcaa" stroke-width="2" stroke-dasharray="5 5"/>` + T(xm - 8, yz(E) - 7, `${e.kind === 'sea' ? 'vyhliadka' : 'miesto'} ${E} m`, 'end', '#8fdcaa');
+    } else if (e.kind === 'night') {
+      stars(70);
+      const P = e.fig.pts, bw = (W - 40) / P.length;
+      const my = a => H - 30 - (H - 60) * Math.max(0, a) / 60;
+      P.forEach((p, k) => {
+        const x = 20 + k * bw, bh = (H - 80) * p.c / 100;
+        if (k === e.fig.a) o += `<rect x="${x + 1}" y="8" width="${bw * e.fig.n - 2}" height="${H - 34}" rx="8" fill="rgba(255,255,255,.04)" stroke="#f3efe8" stroke-opacity=".5"/>`;
+        o += `<rect x="${x + 3}" y="${H - 30 - bh}" width="${bw - 6}" height="${bh}" rx="4" fill="#8e96a8" opacity=".6"/>`;
+        if (!(narrow && k % 2) && !(P.length > 14 && k % 2)) o += T(x + bw / 2, H - 12, fmtT(p.t, F.tz).replace(':00', ''), 'middle', '#8e96a8');
+      });
+      // výška Mesiaca – len úseky nad obzorom
+      let seg = [];
+      const flush = () => { if (seg.length > 1) o += `<polyline points="${seg.join(' ')}" fill="none" stroke="#f6efd2" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`; seg = []; };
+      P.forEach((p, k) => { if (p.moonAlt > 0) seg.push((20 + k * bw + bw / 2) + ',' + my(p.moonAlt)); else flush(); }); flush();
+      const ill = Astro.moonPhase(P[0].t).ill, up = P.some(p => p.moonAlt > 0);
+      o += `<rect x="14" y="12" width="${narrow ? 150 : 210}" height="30" rx="15" fill="#0b0e16" opacity=".75"/><circle cx="29" cy="27" r="9" fill="#232a3b"/><circle cx="29" cy="27" r="9" fill="#f6efd2" opacity="${(.12 + .88 * ill).toFixed(2)}"/>` +
+        T(44, 31, `Mesiac ${Math.round(ill * 100)} %${up ? '' : ', pod obzorom'}`, 'start', '#f6efd2');
+    } else if (e.kind === 'aurora') {
+      stars(70);
+      const P = e.fig.pts, bw = (W - 40) / P.length;
+      o += `<defs><linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fdcaa" stop-opacity=".95"/><stop offset="1" stop-color="#8fdcaa" stop-opacity="0"/></linearGradient></defs>`;
+      P.forEach((p, k) => {
+        const x = 20 + k * bw, ah = (H - 40) * (.2 + .8 * p.geo), ch = (H - 40) * p.c / 100;
+        if (p.j === e.fig.best) o += `<rect x="${x + 1}" y="6" width="${bw - 2}" height="${H - 34}" rx="6" fill="none" stroke="#f3efe8" stroke-opacity=".6"/>`;
+        o += `<rect x="${x + 2}" y="8" width="${bw - 4}" height="${ah}" rx="4" fill="url(#au)" opacity="${(.15 + .85 * p.geo).toFixed(2)}"/>`;
+        o += `<rect x="${x + 3}" y="${H - 30 - ch}" width="${bw - 6}" height="${ch}" rx="4" fill="#8e96a8" opacity=".7"/>`;
+        if (!(narrow && k % 2) && !(P.length > 14 && k % 2)) o += T(x + bw / 2, H - 12, fmtT(p.t, F.tz).replace(':00', ''), 'middle', '#8e96a8');
+      });
+    }
+    svg.innerHTML = o;
+  }
+
+  // ---------------- webkamery (Windy) ----------------
+  let camTimer = null, camFor = null;
+  const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'práve teraz' : m < 60 ? `pred ${m} min` : m < 1440 ? `pred ${Math.round(m / 60)} h` : `pred ${Math.round(m / 1440)} d`; };
+  async function loadCams(loc) {
+    const box = $('#cams'); clearTimeout(camTimer); camFor = loc;
+    if (typeof WINDY_KEY === 'undefined' || !WINDY_KEY) { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    const head = '<h2>Ako to tam vyzerá teraz</h2>', credit = '<p class="note">Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>. Ťuknutím otvoríte záznam.</p>';
+    if (!box.innerHTML) box.innerHTML = head + '<p class="msg">Hľadám webkamery…</p>';
+    try {
+      const r = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${loc.lat},${loc.lon},30&include=images,location,urls&limit=12&lang=sk`, { headers: { 'x-windy-api-key': WINDY_KEY } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json(); if (camFor !== loc) return;
+      const cams = (d.webcams || []).filter(w => w.status === 'active' && w.images && w.images.current && w.location)
+        .map(w => ({ ...w, km: Astro.distanceKm(loc.lat, loc.lon, w.location.latitude, w.location.longitude) }))
+        .sort((a, b) => a.km - b.km).slice(0, 4);
+      box.innerHTML = head + (cams.length ? `<div class="cams">${cams.map(w => `<a class="card cam" href="${esc((w.urls && w.urls.detail) || 'https://www.windy.com/webcams/' + w.webcamId)}" target="_blank" rel="noopener">
+        <img src="${esc(w.images.current.preview)}" alt="${esc(w.title)}" loading="lazy" width="400" height="225">
+        <span>${esc(w.title)}</span><small>${w.km < 1 ? 'priamo na mieste' : Math.round(w.km) + ' km'}${w.lastUpdatedOn ? ' · ' + ago(w.lastUpdatedOn) : ''}</small></a>`).join('')}</div>` : '<p class="msg">Do 30 km tu nie je žiadna webkamera.</p>') + credit;
+      camTimer = setTimeout(() => loadCams(loc), 9 * 6e4); // odkazy na obrázky Windy po čase expirujú
+    } catch (e) { if (camFor === loc) box.innerHTML = head + '<p class="msg">Webkamery sa teraz nepodarilo načítať.</p>'; }
+  }
+
+  // ---------------- mapa vyhliadok ----------------
+  async function loadMap() {
+    renderMap();
+    try {
+      const Fs = await Model.loadMany(PLACES, 'Europe/Bratislava');
+      st.map = Fs.map(F => ({ loc: F.loc, A: Model.analyse(F) }));
+      renderMap();
+    } catch (e) { $('#map').innerHTML = `<h2>Kde to vyjde najlepšie</h2><p class="msg">Mapu sa nepodarilo načítať (${esc(e.message)}).</p>`; }
+  }
+  function renderMap() {
+    const box = $('#map'), head = '<h2>Kde to vyjde najlepšie</h2>';
+    if (!st.map) { box.innerHTML = head + '<p class="msg">Počítam skóre pre všetky vyhliadky…</p>'; return; }
+    const evs = Model.EVENTS.filter(([k]) => st.map.some(m => m.A.days.some(d => d.ev.some(e => e.key === k && e.score != null))));
+    if (!evs.some(([k]) => k === st.mapEv)) st.mapEv = 's';
+    const items = st.map.map(m => {
+      const e = m.A.days[st.mapDay] && m.A.days[st.mapDay].ev.find(x => x.key === st.mapEv);
+      return { ...m.loc, s: e ? e.score : null, past: !!(e && e.past) };
+    });
+    st.mapItems = items;
+    const rank = [...items].sort((a, b) => (b.s ?? -1) - (a.s ?? -1));
+    const opt = (a, cur) => a.map(([v, t]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`).join('');
+    box.innerHTML = head + `<div class="maptools"><select id="md" aria-label="Deň">${opt([[0, 'Dnes'], [1, 'Zajtra'], [2, 'Pozajtra']], st.mapDay)}</select>
+      <select id="me" aria-label="Podmienky">${opt(evs, st.mapEv)}</select></div>
+      <div class="mapgrid"><div class="card mapfig"><svg id="msvg" role="img" aria-label="Mapa Slovenska so skóre vyhliadok"></svg></div>
+      <div class="card"><ol class="rank${st.rankAll ? ' all' : ''}">${rank.map(x => `<li><button type="button" data-n="${esc(x.name)}"><span>${esc(x.name)} <small>${x.elev} m</small></span><b style="color:${x.s == null ? 'var(--mute)' : scoreCol(x.s)}">${x.s == null ? '–' : x.s + ' %'}</b></button></li>`).join('')}</ol>
+      ${st.rankAll ? '' : `<button type="button" class="more" id="rall">Zobraziť všetkých ${rank.length} vyhliadok</button>`}</div></div>
+      ${items.some(x => x.past) ? '<p class="note">Toto dnes už prebehlo, skóre je len na porovnanie.</p>' : st.mapEv === 'm' ? '<p class="note">Pomlčka: vyhliadka je na more hmly príliš nízko.</p>' : ''}`;
+    const svg = $('#msvg'); if (st.mro) st.mro.disconnect();
+    st.mro = new ResizeObserver(() => drawMap(svg)); st.mro.observe(svg);
+  }
+  function drawMap(svg) {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const narrow = W < 560, k = Math.cos(48.75 * Math.PI / 180), x0 = 16.75, x1 = 22.65, y0 = 49.68, y1 = 47.68, pad = narrow ? 12 : 24;
+    const sc = Math.min((W - 2 * pad) / ((x1 - x0) * k), (H - 2 * pad) / (y0 - y1));
+    const ox = (W - (x1 - x0) * k * sc) / 2, oy = (H - (y0 - y1) * sc) / 2;
+    const P = (lon, lat) => [ox + (lon - x0) * k * sc, oy + (y0 - lat) * sc];
+    let o = `<path d="M${SK_OUTLINE.map(q => P(q[0], q[1]).map(v => v.toFixed(1)).join(' ')).join('L')}Z" style="fill:var(--bg2);stroke:var(--line)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    const r = narrow ? 11 : 15, fs = narrow ? 10.5 : 12.5;
+    const pos = st.mapItems.map(it => P(it.lon, it.lat));
+    // obsadené plochy: krúžky + už umiestnené popisky
+    const boxes = pos.map(([x, y]) => [x - r - 2, y - r - 2, x + r + 2, y + r + 2]);
+    const hit = b => b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2 || boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+    const labels = [];
+    // popisky od najvyššieho skóre, aby dôležité miesta mali prednosť
+    const prio = i => (st.loc && st.mapItems[i].name === st.loc.name ? 1000 : 0) + (st.mapItems[i].s ?? -1);
+    st.mapItems.map((it, i) => i).sort((a, b) => prio(b) - prio(a)).forEach(i => {
+      const [x, y] = pos[i], name = st.mapItems[i].name, w = name.length * fs * .56, h = fs + 2;
+      const opts = [
+        [x + r + 5, y + 4, 'start', [x + r + 4, y - h / 2, x + r + 6 + w, y + h / 2]],
+        [x - r - 5, y + 4, 'end', [x - r - 6 - w, y - h / 2, x - r - 4, y + h / 2]],
+        [x, y - r - 6, 'middle', [x - w / 2, y - r - 6 - h, x + w / 2, y - r - 4]],
+        [x, y + r + fs + 3, 'middle', [x - w / 2, y + r + 3, x + w / 2, y + r + fs + 5]],
+      ];
+      const ok = opts.find(q => !hit(q[3]));
+      if (ok) { boxes.push(ok[3]); labels.push(`<text x="${ok[0]}" y="${ok[1]}" text-anchor="${ok[2]}" font-size="${fs}" style="fill:var(--ink);stroke:var(--bg2);stroke-width:3px;paint-order:stroke;pointer-events:none">${esc(name)}</text>`); }
+    });
+    st.mapItems.forEach((it, i) => {
+      const [x, y] = pos[i], cur = st.loc && st.loc.name === it.name;
+      o += `<g data-i="${i}" style="cursor:pointer">` + (cur ? `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="none" style="stroke:var(--ink)" stroke-width="2"/>` : '') +
+        `<circle cx="${x}" cy="${y}" r="${r}" style="fill:${it.s == null ? 'var(--panel)' : scoreCol(it.s)};stroke:var(--bg)" stroke-width="2" opacity="${it.past ? .55 : 1}"/>` +
+        `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${narrow ? 9.5 : 12}" font-weight="700" style="fill:${it.s == null ? 'var(--mute)' : '#0b0e16'}">${it.s == null ? '–' : it.s}</text></g>`;
+    });
+    svg.innerHTML = o + labels.join('');
+  }
+
+  // ---------------- vyhľadávanie ----------------
+  const q = $('#q'), hits = $('#hits'); let found = [], timer = null;
+  const plain = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const go = l => { hits.hidden = true; q.value = ''; q.blur(); load(l); window.scrollTo({ top: 0 }); };
+  function showHits(extra, all) {
+    const v = plain(q.value.trim());
+    const pre = PLACES.filter(p => all || plain(p.name).includes(v));
+    found = pre.map(p => ({ ...p, sub: p.elev + ' m · ' + p.area }));
+    const names = new Set(found.map(f => f.name));
+    (extra || []).forEach(x => {
+      if (names.has(x.name)) return;
+      const el = x.elevation != null && x.elevation > -500 ? Math.round(x.elevation) : null;
+      found.push({ name: x.name, lat: x.latitude, lon: x.longitude, elev: el ?? -9999, area: x.admin1 || x.country || '', sub: [el != null ? el + ' m' : '', x.admin1 || x.country || ''].filter(Boolean).join(' · ') });
+    });
+    hits.innerHTML = (all ? '<h4>Vyhliadky</h4>' : '') + (found.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></button>`).join('') || `<p>${extra ? 'Nič sme nenašli.' : 'Hľadám…'}</p>`);
+    hits.hidden = false;
+  }
+  q.addEventListener('input', () => {
+    clearTimeout(timer); const v = q.value.trim();
+    if (!v) { hits.hidden = true; return; }
+    showHits(); if (v.length < 2) return;
+    timer = setTimeout(async () => {
+      try {
+        const r = await Model.getJSON('https://geocoding-api.open-meteo.com/v1/search?count=8&language=sk&name=' + encodeURIComponent(v));
+        if (q.value.trim() === v) showHits(r.results || []);
+      } catch (e) { if (q.value.trim() === v) showHits([]); }
+    }, 300);
+  });
+  q.addEventListener('keydown', ev => { if (ev.key === 'Escape') hits.hidden = true; if (ev.key === 'Enter' && !hits.hidden && found[0]) go(found[0]); });
+  hits.addEventListener('click', ev => { const b = ev.target.closest('[data-i]'); if (b) go(found[+b.dataset.i]); });
+  $('#list').addEventListener('click', ev => { ev.stopPropagation(); if (!hits.hidden && !q.value) { hits.hidden = true; return; } q.value = ''; showHits(null, true); });
+  $('#geo').addEventListener('click', () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(async p => {
+      const lat = +p.coords.latitude.toFixed(4), lon = +p.coords.longitude.toFixed(4);
+      let elev = -9999;
+      try { elev = Math.round((await Model.getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`)).elevation[0]); } catch (e) { }
+      go({ name: 'Moja poloha', lat, lon, elev, area: '' });
+    }, () => { hits.innerHTML = '<p>Polohu sa nepodarilo zistiť. Skúste miesto vyhľadať.</p>'; hits.hidden = false; }, { timeout: 15000 });
+  });
+
+  // ---------------- udalosti ----------------
+  $('#app').addEventListener('click', ev => {
+    const d = ev.target.closest('[data-day]'), b = ev.target.closest('[data-id]');
+    if (d) {
+      st.day = +d.dataset.day;
+      const live = st.A.days[st.day].ev.filter(e => e.score != null);
+      const top = live.filter(e => !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null) || live[0];
+      st.sel = top ? top.id : null; render(true);
+    } else if (b) {
+      const y = b.getBoundingClientRect().top;
+      st.sel = st.sel === b.dataset.id ? null : b.dataset.id; render(false);
+      const nb = $(`#app [data-id="${b.dataset.id}"]`);
+      if (nb) window.scrollBy({ top: nb.getBoundingClientRect().top - y, behavior: 'instant' });
+    }
+  });
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest('[data-term]');
+    if (a) { ev.preventDefault(); const t = document.getElementById(a.dataset.term); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
+    if (!ev.target.closest('.find')) hits.hidden = true;
+  });
+  $('#map').addEventListener('change', () => { st.mapDay = +$('#md').value; st.mapEv = $('#me').value; renderMap(); });
+  $('#map').addEventListener('click', ev => {
+    if (ev.target.closest('#rall')) { st.rankAll = true; renderMap(); return; }
+    const g = ev.target.closest('[data-i],[data-n]'); if (!g) return;
+    const p = g.dataset.n != null ? PLACES.find(x => x.name === g.dataset.n) : PLACES.find(x => x.name === st.mapItems[+g.dataset.i].name);
+    if (!p) return;
+    st.want = st.mapDay + st.mapEv; go(p);
+  });
+  $('#theme').addEventListener('click', () => {
+    const root = document.documentElement, cur = root.dataset.theme || 'dark', nxt = cur === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = nxt; try { localStorage.setItem('zora-theme', nxt); } catch (e) { }
+  });
+
+  // ---------------- štart ----------------
+  let start = PLACES.find(p => p.name === 'Veľký Choč');
+  try { const s = JSON.parse(localStorage.getItem('zora-loc')); if (s && s.name && isFinite(s.lat)) start = s; } catch (e) { }
+  load(start);
+  renderMap();
+  // mapa stojí desiatky dotazov – načíta sa, až keď k nej človek doroluje
+  new IntersectionObserver((en, ob) => { if (en.some(x => x.isIntersecting)) { ob.disconnect(); loadMap(); } }, { rootMargin: '300px' }).observe($('#map'));
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+})();
