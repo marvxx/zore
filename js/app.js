@@ -79,7 +79,6 @@
         const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
         return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
       }).join('')}</div>
-      ${lightStrip(day, tz)}
       <div class="evs">${list.map((e, k) => eventCard(e, k, tz, anim)).join('') || '<p class="msg">Pre tento deň nemáme čo ukázať.</p>'}</div>`;
     const svg = $('#fig');
     if (svg) {
@@ -103,27 +102,6 @@
       <button type="button" data-id="${e.id}" aria-expanded="${open}"><span class="n"><b>${esc(e.name)}</b><small class="tnum">${esc(time)}</small></span>
       <span class="s"><b class="tnum">${e.score} %</b><small>${scoreWord(e.score)}</small></span>
       <span class="bar">${anim ? '<i></i>' : '<i style="animation:none"></i>'}</span></button>${det}</div>`;
-  }
-
-  // pás svetla počas dňa: noc / modrá / zlatá / deň
-  function lightStrip(day, tz) {
-    const L = day.light, d0 = day.date, x = ms => ms == null ? null : Math.max(0, Math.min(100, (ms - d0) / 864e5 * 100));
-    const seg = (a, b, col) => (a != null && b != null) ? `<span style="left:${x(a)}%;width:${x(b) - x(a)}%;background:${col}"></span>` : '';
-    const dayCol = 'linear-gradient(180deg,#5d7bc4,#8fa6d8)';
-    const gold = 'linear-gradient(90deg,#ffb47a,#ff8f80)';
-    const now = Date.now(), nowX = now > d0 && now < d0 + 864e5 ? `<span class="now" style="left:${x(now)}%"></span>` : '';
-    const strip = day.rise
-      ? seg(L.blueAm[0], L.blueAm[1], '#3c58b0') + seg(L.goldAm[0], L.goldAm[1], gold) + seg(L.goldAm[1], L.goldPm[0], dayCol) + seg(L.goldPm[0], L.goldPm[1], gold) + seg(L.bluePm[0], L.bluePm[1], '#3c58b0')
-      : '';
-    const r = (a, b) => `${fmtT(a, tz)}–${fmtT(b, tz)}`;
-    const chips = day.rise ? `
-      <span><i style="background:#3c58b0"></i>Modrá ${r(L.blueAm[0], L.blueAm[1])}</span>
-      <span><i style="background:#ffb47a"></i>Zlatá ${r(L.goldAm[0], L.goldAm[1])}</span>
-      <span>☀︎ ${fmtT(day.rise, tz)} – ${fmtT(day.set, tz)}</span>
-      <span><i style="background:#ffb47a"></i>Zlatá ${r(L.goldPm[0], L.goldPm[1])}</span>
-      <span><i style="background:#3c58b0"></i>Modrá ${r(L.bluePm[0], L.bluePm[1])}</span>` : '<span>Slnko dnes nevychádza alebo nezapadá.</span>';
-    return `<div class="card light"><div class="strip">${strip}${nowX}</div>
-      <div class="ticks tnum"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 h</span></div><div class="chips tnum">${chips}</div></div>`;
   }
 
   // ---------------- grafy ----------------
