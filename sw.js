@@ -1,6 +1,6 @@
 // ZORE – offline cache rozhrania (dáta o počasí sa vždy načítajú zo siete)
-const CACHE = 'zore-v20';
-const SHELL = ['./', 'index.html', 'css/app.css?v=20', 'js/config.js?v=20', 'js/astro.js?v=20', 'js/data.js?v=20', 'js/model.js?v=20', 'js/app.js?v=20', 'slnko.html', 'css/sun.css?v=20', 'js/sun.js?v=20', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'zore-v25';
+const SHELL = ['./', 'index.html', 'css/app.css?v=25', 'js/config.js?v=25', 'js/astro.js?v=25', 'js/data.js?v=25', 'js/model.js?v=25', 'js/app.js?v=25', 'slnko.html', 'nebo.html', 'css/sky.css?v=25', 'js/sky-data.js?v=25', 'js/sky.js?v=25', 'css/sun.css?v=25', 'js/sun.js?v=25', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZORE – Nočná obloha</title>
+<meta name="theme-color" content="#0b0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="stylesheet" href="css/sun.css?v=25">
+<link rel="stylesheet" href="css/sky.css?v=25">
+<script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="sunpage">
+<div class="wrap">
+<header class="sunhead">
+  <a class="back" href="./" aria-label="Späť na predpoveď"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>ZORE</a>
+  <div class="sunplace"><b id="pname">–</b><small id="pmeta"></small></div>
+  <button id="sgeo" type="button" class="iconbtn" aria-label="Moja poloha" title="Moja poloha"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1v4M11 17v4M1 11h4M17 11h4"/></svg></button>
+</header>
+
+<div class="dayrow">
+  <button type="button" id="dprev" class="iconbtn" aria-label="Predchádzajúca noc">‹</button>
+  <input type="date" id="date" aria-label="Noc začínajúca dňa">
+  <button type="button" id="dnext" class="iconbtn" aria-label="Nasledujúca noc">›</button>
+  <button type="button" id="dtoday" class="pill">Dnes</button>
+</div>
+
+<div class="card skycard">
+  <canvas id="sky" aria-label="Mapa celej oblohy nad vami"></canvas>
+  <div id="tip" class="skytip" hidden></div>
+  <small class="skynote">Pohľad nahor: stred je nad hlavou, okraj je obzor. Otáčate prstom, ťuknutím zobrazíte názov.</small>
+</div>
+
+<div class="chips2" role="group" aria-label="Čo zobraziť">
+  <button type="button" data-show="con">Súhvezdia</button>
+  <button type="button" data-show="names">Názvy hviezd</button>
+  <button type="button" data-show="planets">Planéty</button>
+  <button type="button" data-show="mw">Mliečna cesta</button>
+</div>
+
+<div class="compassbar">
+  <button type="button" id="aropen" class="pill big">🔭 Mieriť mobilom</button>
+  <button type="button" id="redbtn" class="pill big" aria-pressed="false">🔴 Nočný režim</button>
+</div>
+
+<div class="card timecard">
+  <div class="trow"><b id="tlabel" class="tnum">–</b><span id="tsun"></span></div>
+  <input type="range" id="time" min="0" max="1439" step="1" aria-label="Čas">
+  <div class="ticks tnum"><span>12</span><span>18</span><span>0</span><span>6</span><span>12 h</span></div>
+</div>
+
+<div class="sunlist" id="info"></div>
+
+<details class="how card">
+  <summary>Ako to používať</summary>
+  <p><b>Mapa oblohy:</b> takto vyzerá obloha, keď ležíte na chrbte hlavou na juh – sever je hore, <b>východ vľavo</b>. Posuvníkom času uvidíte, ako sa obloha počas noci otáča.</p>
+  <p><b>Mieriť mobilom:</b> ťuknite, povoľte prístup a namierte mobil na oblohu. Hviezdy, súhvezdia a planéty sa ukážu presne tam, kde sú. V tme nechajte tmavé pozadie, cez deň alebo pri Mesiaci môžete zapnúť kameru.</p>
+  <p><b>Zarovnať:</b> kompas v mobile sa mýli o pár stupňov. Namierte zameriavač na Mesiac, jasnú planétu alebo hviezdu a ťuknite na „Zarovnať“ – obloha „sadne“ a zapamätá sa to.</p>
+  <p><b>Nočný režim</b> zafarbí všetko na červeno, aby ste si nepokazili videnie v tme.</p>
+  <p class="hint">Dáta hviezd a súhvezdí: d3-celestial © Olaf Frohn (BSD). Polohy planét podľa NASA/JPL.</p>
+</details>
+</div>
+
+<div id="ar" class="cam" hidden>
+  <video id="arv" playsinline muted autoplay hidden></video>
+  <canvas id="arc" class="camsvg arcanvas"></canvas>
+  <div id="artip" class="skytip" hidden></div>
+  <div class="camtop">
+    <button type="button" id="arclose" class="camb" aria-label="Zavrieť">✕</button>
+    <div class="caminfo"><b id="arinfo" class="tnum">–</b><small id="armsg" hidden></small></div>
+  </div>
+  <div class="cambot">
+    <input type="range" id="artime" min="0" max="1439" step="1" aria-label="Čas">
+    <div class="camadjrow">
+      <button type="button" class="camb wide" id="aralign">🎯 Zarovnať</button>
+      <button type="button" class="camb wide" id="arcam">📷 Kamera</button>
+      <button type="button" class="camb wide" id="arred">🔴</button>
+      <button type="button" class="camb wide" id="arreset">Pôvodné</button>
+    </div>
+  </div>
+</div>
+<div id="redov" hidden></div>
+
+<script src="js/astro.js?v=25"></script>
+<script src="js/data.js?v=25"></script>
+<script src="js/sky-data.js?v=25"></script>
+<script src="js/sky.js?v=25"></script>
+</body>
+</html>
