@@ -28,7 +28,13 @@ const Model = (() => {
   const num = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
   async function getJSON(url) {
-    const r = await fetch(url);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000); // slabý signál: nečakať donekonečna
+    try { return await getRaw(url, ctl.signal); }
+    catch (e) { throw e.name === 'AbortError' ? new Error('slabý signál') : e instanceof TypeError ? new Error('bez pripojenia') : e; }
+    finally { clearTimeout(to); }
+  }
+  async function getRaw(url, signal) {
+    const r = await fetch(url, { signal });
     if (r.status === 429) throw new Error('priveľa dotazov naraz, skúste to o minútu');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
@@ -157,6 +163,10 @@ const Model = (() => {
     const model = vis < 1000 ? 1 : vis < 2500 ? 0.65 : vis < 5000 ? 0.3 : 0;
     const local = model * clamp((5 - spread) / 2.5);   // model hlási hmlu, ale vzduch tu musí byť vlhký
     const mix = (m) => Math.round(100 * Math.max(phys, 0.95 * m, 0.55 * phys + 0.45 * m));
+    // hrebeň v súvislom mraku nie je ranná hmla: nad miestom musí byť čistejšie, inak vidno len sivo
+    const E = F.loc.elev, up = levelsAt(F, clamp(i, 0, F.t.length - 1)).filter(o => o.z > E + 50 && o.z < E + 900);
+    const thick = up.length ? clamp((mean(up.map(o => o.c)) - 40) / 40) * clamp((E - 400) / 200) : 0;
+    const local100 = mix(local), inCloud = thick > 0.5 && local100 >= 40;
     const why = [
       [spread < 1.5 ? 'good' : spread > 3 ? 'bad' : '', `Rozdiel teploty a rosného bodu ${num(spread)} °C${spread < 1.5 ? ' – vzduch je takmer nasýtený' : ''}`],
       [wind < 2 ? 'good' : wind > 4 ? 'bad' : '', `Vietor ${num(wind)} m/s${wind < 2 ? ' – hmlu nerozfúka' : ''}`],
@@ -164,7 +174,8 @@ const Model = (() => {
       spread > 5 && vis < 5000 ? ['', 'Model čaká hmlu v okolí, priamo tu je však vzduch na ňu príliš suchý.']
         : [vis < 1000 ? 'good' : '', `Modelová dohľadnosť ${vis >= 20000 ? 'nad 20 km' : num(vis / 1000) + ' km'}`],
     ];
-    return { score: mix(local), regional: mix(model), why, kind: 'fog', fig: { j: i } };
+    if (inCloud) why.unshift(['bad', `Miesto (${E} m) bude v súvislom mraku – nie je to prízemná hmla, uvidíte len sivo.`]);
+    return { score: Math.round(local100 * (1 - 0.85 * thick)), inCloud, regional: mix(model), why, kind: 'fog', fig: { j: i } };
   }
 
   // ---------- More hmly (ste nad oblakmi) ----------
@@ -194,8 +205,8 @@ const Model = (() => {
 
   // ---------- Nočná obloha ----------
   function nightEvent(F, k) {
-    const { lat, lon } = F.loc, d0 = F.days[k].date;
-    const hrs = F.t.map((t, j) => ({ t, j })).filter(x => x.t >= d0 + 18 * 36e5 && x.t <= d0 + 30 * 36e5 && Astro.sun(x.t, lat, lon).alt < -15);
+    const { lat, lon } = F.loc, d0 = F.days[k].date, now = Date.now(); // noc od poludnia do poludnia, len hodiny, ktoré ešte neprešli
+    const hrs = F.t.map((t, j) => ({ t, j })).filter(x => x.t >= d0 + 12 * 36e5 && x.t < d0 + 36 * 36e5 && x.t + 36e5 > now && Astro.sun(x.t, lat, lon).alt < -15);
     if (!hrs.length) return { score: null, kind: 'night' };
     const pts = hrs.map(x => {
       const c = z(F.h.cloud_cover[x.j]), mo = Astro.moon(x.t, lat, lon), ph = Astro.moonPhase(x.t);
@@ -224,7 +235,7 @@ const Model = (() => {
     const { lat, lon } = F.loc, ml = Astro.magLat(lat, lon), need = (64.5 - ml) / 2.1;
     const d0 = F.days[k].date + 12 * 36e5;
     const kpAt = ms => { const b = kpData.find(x => ms >= x.t && ms < x.t + 108e5); return b ? b.kp : null; };
-    const pts = F.t.map((t, j) => ({ t, j })).filter(x => x.t >= d0 && x.t < d0 + 864e5 && Astro.sun(x.t + 18e5, lat, lon).alt < -10)
+    const pts = F.t.map((t, j) => ({ t, j })).filter(x => x.t >= d0 && x.t < d0 + 864e5 && x.t + 36e5 > Date.now() && Astro.sun(x.t + 18e5, lat, lon).alt < -10)
       .map(x => {
         const kp = kpAt(x.t + 18e5); if (kp == null) return null;
         const c = z(F.h.cloud_cover[x.j]);
@@ -259,7 +270,10 @@ const Model = (() => {
   // ---------- Všetky udalosti pre dni 1–3 (dnes, zajtra, pozajtra) ----------
   function analyse(F) {
     const now = Date.now(), labels = ['Dnes', 'Zajtra', 'Pozajtra'];
-    const days = [1, 2, 3].filter(k => F.days[k]).map((k, di) => {
+    // uložená predpoveď môže byť aj včerajšia: „Dnes“ hľadáme podľa dátumu, nie podľa poradia
+    const today = F.days.reduce((a, d, i) => d.date <= now ? i : a, -1);
+    if (today < 1 || now >= F.days[today].date + 25 * 36e5) throw new Error('uložená predpoveď je už príliš stará');
+    const days = [today, today + 1, today + 2].filter(k => F.days[k]).map((k, di) => {
       const D = F.days[k], hasSun = D.rise && D.set && D.rise !== D.set;
       const rise = hasSun ? D.rise : D.date + 9 * 36e5, set = hasSun ? D.set : D.date + 15 * 36e5;
       const { lat, lon } = F.loc;
@@ -269,10 +283,13 @@ const Model = (() => {
         { key: 'f', at: rise, sub: 'ráno · stojíte v nej', ...fog },
         { key: 'm', at: rise, sub: 'ráno · mraky pod vami', ...seaEvent(F, rise, fog.regional) },
         hasSun && { key: 's', at: set, ...colorEvent(F, set, F.pathS, Astro.sun(set, lat, lon).az) },
+        // po polnoci ešte beží noc, ktorá sa začala včera
+        di === 0 && { key: 'o', ...nightEvent(F, k - 1) },
+        di === 0 && { key: 'q', ...auroraEvent(F, k - 1) },
         { key: 'n', ...nightEvent(F, k) },
         { key: 'p', ...auroraEvent(F, k) },
       ].filter(Boolean).map(e => {
-        e.id = di + e.key; e.name = EVENTS.find(x => x[0] === e.key)[1];
+        e.id = di + e.key; e.name = e.key === 'o' ? 'Nočná obloha – práve teraz' : e.key === 'q' ? 'Polárna žiara – práve teraz' : EVENTS.find(x => x[0] === e.key)[1];
         if (e.at) e.past = e.at + 36e5 < now;
         else if (e.window) e.past = e.window[1] < now;
         return e;

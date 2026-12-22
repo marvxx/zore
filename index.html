@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="css/app.css?v=25">
+<link rel="stylesheet" href="css/app.css?v=26">
 <script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
@@ -46,7 +46,7 @@
     <details id="t-farby"><summary>Farebný východ a západ</summary><p>Obloha zahorí, keď nízke slnko zospodu nasvieti mraky nad vami. Treba naraz dve veci: stredné a vysoké mraky ako „plátno“ a voľný obzor smerom k slnku, aby sa k nim svetlo dostalo.<br><b>Ako počítame:</b> oblačnosť hore (ideálne 30–70 %), nízka oblačnosť nad vami a oblačnosť v bodoch 35, 110 a 220 km smerom k slnku. Hodnoty sa interpolujú presne na minútu východu či západu.</p></details>
     <details id="t-platno"><summary>Plátno a priezor</summary><p><b>Plátno</b> je stredná a vysoká oblačnosť, na ktorej sa farby zobrazia. Bez nej je obloha len čisto zlatá, pri úplnom zatiahnutí sa svetlo pod mraky nedostane. <b>Priezor</b> je voľný pás oblohy pri obzore smerom k slnku – ak tam ležia nízke mraky, lúče sa zastavia skôr, ako nasvietia mraky nad vami.</p></details>
     <details id="t-vrstvy"><summary>Nízka, stredná a vysoká oblačnosť</summary><p>Nízka do 2 km (slohy, hmla, šedá deka), stredná 2–6 km (altokumuly, „baránky“), vysoká nad 6 km (cirry, riasy). Pre farby sú najlepšie stredné a vysoké mraky, nízke skôr zakrývajú.</p></details>
-    <details id="t-hmla"><summary>Ranná hmla</summary><p>Radiačná hmla pri zemi. Za jasnej a bezveternej noci zem vyžiari teplo, vzduch pri nej vychladne na rosný bod a para skondenzuje. Drží sa v dolinách, pri riekach a na lúkach, po východe slnka sa zvyčajne rozpustí.<br><b>Ako počítame:</b> rozdiel teploty a rosného bodu pred svitaním, vietor, jasná noc a modelová dohľadnosť.</p></details>
+    <details id="t-hmla"><summary>Ranná hmla</summary><p>Radiačná hmla pri zemi. Keď je vrch v súvislom mraku, skóre znížime – vidno tam len sivo. Za jasnej a bezveternej noci zem vyžiari teplo, vzduch pri nej vychladne na rosný bod a para skondenzuje. Drží sa v dolinách, pri riekach a na lúkach, po východe slnka sa zvyčajne rozpustí.<br><b>Ako počítame:</b> rozdiel teploty a rosného bodu pred svitaním, vietor, jasná noc a modelová dohľadnosť.</p></details>
     <details id="t-more"><summary>More hmly</summary><p>Pohľad zhora na vrstvu hmly či nízkej oblačnosti, z ktorej trčia vrcholy. Potrebuje teplotnú inverziu a vyhliadku vyššie, ako siaha horná hranica vrstvy – preto ho pri miestach pod 350 m nehodnotíme.<br><b>Ako počítame:</b> oblačnosť v tlakových hladinách pod a nad výškou vyhliadky a sila inverzie.</p></details>
     <details id="t-inverzia"><summary>Teplotná inverzia</summary><p>Stav, keď je vo výške teplejšie ako dole. Studený vlhký vzduch zostane uväznený v kotlinách ako pod pokrievkou – dole je sivo a mrzne, na kopcoch slnko. Na Slovensku typická v zime v kotlinách (Liptov, Spiš, Turiec, Pohronie).</p></details>
     <details id="t-rosny"><summary>Rosný bod</summary><p>Teplota, na ktorú musí vzduch vychladnúť, aby z neho začala kondenzovať voda. Čím menší rozdiel medzi teplotou a rosným bodom, tým je vzduch nasýtenejší. Pod 1,5 °C je hmla veľmi pravdepodobná.</p></details>
@@ -59,14 +59,14 @@
 
 <footer>
   <p>Skóre je odhad z predpovede počasia, nie záruka. Hory si vždy overte aj inými zdrojmi.</p>
-  <p>Dáta: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Kp: <a href="https://www.swpc.noaa.gov/" target="_blank" rel="noopener">NOAA SWPC</a> · Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a></p>
+  <p>Dáta: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Kp: <a href="https://www.swpc.noaa.gov/" target="_blank" rel="noopener">NOAA SWPC</a> · Vyhľadávanie: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a></p>
   <p><button class="theme" id="theme" type="button">Prepnúť svetlý / tmavý režim</button></p>
 </footer>
 </div>
-<script src="js/config.js?v=25"></script>
-<script src="js/astro.js?v=25"></script>
-<script src="js/data.js?v=25"></script>
-<script src="js/model.js?v=25"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/config.js?v=26"></script>
+<script src="js/astro.js?v=26"></script>
+<script src="js/data.js?v=26"></script>
+<script src="js/model.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>

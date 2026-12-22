@@ -35,9 +35,10 @@
       const lat = +p.coords.latitude.toFixed(5), lon = +p.coords.longitude.toFixed(5);
       const g = { name: 'Moja poloha', lat, lon, elev: -9999, gps: true };
       st.gps = g; st.loc = g; showPlace(); refresh();
+      // von posielame len polohu zaokrúhlenú na ~100 m
       const [el, rev] = await Promise.allSettled([
-        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`).then(r => r.json()),
-        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=sk&lat=${lat}&lon=${lon}`).then(r => r.json()),
+        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}`).then(r => r.json()),
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=sk&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`).then(r => r.json()),
       ]);
       if (el.status === 'fulfilled' && el.value.elevation) g.elev = el.value.elevation[0];
       if (rev.status === 'fulfilled' && rev.value.address) { const a = rev.value.address; g.name = a.village || a.town || a.city || a.municipality || a.hamlet || a.suburb || g.name; }
@@ -269,7 +270,7 @@
     const { lat, lon } = st.loc, a = st.t0, b = st.t0 + 864e5;
     const sx = Astro.crossings('sun', a, b, lat, lon, -18), darkA = (sx.find(x => !x.rise) || {}).t, darkB = (sx.find(x => x.rise) || {}).t;
     const sx6 = Astro.crossings('sun', a, b, lat, lon, -0.833), set = (sx6.find(x => !x.rise) || {}).t, rise = (sx6.find(x => x.rise) || {}).t;
-    const mx = Astro.crossings('moon', a, b, lat, lon, 0.13), ph = Astro.moonPhase(a + 432e5);
+    const mx = Astro.crossings('moon', a, b, lat, lon, -0.833), ph = Astro.moonPhase(a + 432e5);
     const sφ = Math.sin(lat * RAD), cφ = Math.cos(lat * RAD);
     // okno viditeľnosti: objekt > 8° nad obzorom a Slnko < sunLim
     const windowOf = (vecAt, sunLim = -12, minAlt = 8, from = a, to = b) => {
@@ -342,7 +343,7 @@
 
   // ---------------- mierenie mobilom (kamera alebo tmavé pozadie) ----------------
   const ar = { on: false, stream: null, a: null, b: 90, g: 0, k: 0, kx: 0, ky: 1, kn: 0, raf: 0, cam: false, off: 0, fov: 67 };
-  try { ar.off = +localStorage.getItem('zore-skyoff') || 0; const c = JSON.parse(localStorage.getItem('zore-cam')); if (c && c.fov) ar.fov = +c.fov; } catch (e) { }
+  try { const c = JSON.parse(localStorage.getItem('zore-cam')); if (c && c.fov) ar.fov = +c.fov; } catch (e) { }
   const EVT = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
   function matrix(a, b, g) {
     const cA = Math.cos(a * RAD), sA = Math.sin(a * RAD), cB = Math.cos(b * RAD), sB = Math.sin(b * RAD), cG = Math.cos(g * RAD), sG = Math.sin(g * RAD);
@@ -409,7 +410,7 @@
     else {
       let d = ((azOf(best.v) - azOf(fwd) + 540) % 360) - 180; // o koľko je objekt vedľa stredu
       const old = ar.off; ar.off = Math.round((ar.off + d) * 10) / 10; ar.a -= ar.off - old; // namierený objekt sa presunie do stredu
-      try { localStorage.setItem('zore-skyoff', ar.off); } catch (e) { }
+      Astro.headOff.set(ar.off);
       msg.textContent = `Zarovnané podľa: ${best.name} (${d > 0 ? '+' : ''}${Math.round(d)}°)`; drawAR();
     }
     msg.hidden = false; clearTimeout(msg._t); msg._t = setTimeout(() => msg.hidden = true, 3500);
@@ -422,7 +423,7 @@
       }
     } catch (e) { }
     $('#ar').hidden = false; document.body.classList.add('camopen');
-    ar.on = true; ar.a = null; ar.kn = 0; ar.kx = 0; ar.ky = 1; ar.k = 0;
+    ar.on = true; ar.off = Astro.headOff.get(); ar.a = null; ar.kn = 0; ar.kx = 0; ar.ky = 1; ar.k = 0;
     window.addEventListener(EVT, onOrient); drawAR();
     setTimeout(() => { if (ar.on && ar.a == null) $('#arinfo').textContent = 'Toto zariadenie neposiela kompas – mierenie funguje len na mobile.'; }, 2500);
   }
@@ -437,7 +438,7 @@
   function closeAR() {
     ar.on = false; window.removeEventListener(EVT, onOrient);
     if (ar.stream) ar.stream.getTracks().forEach(t => t.stop()); ar.stream = null; ar.cam = false; $('#arv').hidden = true; $('#arcam').textContent = '📷 Kamera';
-    $('#ar').hidden = true; document.body.classList.remove('camopen');
+    $('#ar').hidden = true; document.body.classList.remove('camopen'); drawDial();
   }
   arc.addEventListener('click', e => tip(e.clientX, e.clientY, $('#artip'), arc));
 
@@ -446,7 +447,7 @@
   $('#arclose').addEventListener('click', closeAR);
   $('#arcam').addEventListener('click', toggleCam);
   $('#aralign').addEventListener('click', align);
-  $('#arreset').addEventListener('click', () => { if (ar.a != null) ar.a += ar.off; ar.off = 0; try { localStorage.setItem('zore-skyoff', 0); } catch (e) { } const msg = $('#armsg'); msg.textContent = 'Zarovnanie zrušené.'; msg.hidden = false; setTimeout(() => msg.hidden = true, 2000); drawAR(); });
+  $('#arreset').addEventListener('click', () => { if (ar.a != null) ar.a += ar.off; ar.off = 0; Astro.headOff.set(0); const msg = $('#armsg'); msg.textContent = 'Zarovnanie zrušené.'; msg.hidden = false; setTimeout(() => msg.hidden = true, 2000); drawAR(); });
   $('#time').addEventListener('input', e => setMin(+e.target.value));
   $('#artime').addEventListener('input', e => setMin(+e.target.value));
   $('#date').addEventListener('change', e => { const [y, m, d] = e.target.value.split('-').map(Number); if (y) setNight(new Date(y, m - 1, d), true); });

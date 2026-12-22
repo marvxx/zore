@@ -43,7 +43,7 @@
   }
   function compute() {
     const { lat, lon } = st.loc, a = st.d0, b = st.d1;
-    const sx = Astro.crossings('sun', a, b, lat, lon, -0.833), mx = Astro.crossings('moon', a, b, lat, lon, 0.13);
+    const sx = Astro.crossings('sun', a, b, lat, lon, -0.833), mx = Astro.crossings('moon', a, b, lat, lon, -0.833);
     const first = (arr, rise) => (arr.find(x => x.rise === rise) || {}).t ?? null;
     const sunPath = [], moonPath = [];
     for (let t = a; t <= b; t += 3e5) { sunPath.push({ t, ...Astro.sun(t, lat, lon) }); }
@@ -291,8 +291,8 @@
 
   // ---------------- kamera s dráhou Slnka (rozšírená realita) ----------------
   const cam = { on: false, stream: null, o: null, a: null, b: 90, g: 0, vx: 0, vy: 1, raf: 0, off: 0, fov: 67 };
-  try { const s = JSON.parse(localStorage.getItem('zore-cam')); if (s) { cam.off = +s.off || 0; cam.fov = +s.fov || 67; } } catch (e) { }
-  const saveCam = () => { try { localStorage.setItem('zore-cam', JSON.stringify({ off: cam.off, fov: cam.fov })); } catch (e) { } };
+  try { const s = JSON.parse(localStorage.getItem('zore-cam')); if (s) cam.fov = +s.fov || 67; } catch (e) { }
+  const saveCam = () => { try { localStorage.setItem('zore-cam', JSON.stringify({ fov: cam.fov })); } catch (e) { } Astro.headOff.set(cam.off); };
   // Pohyb sleduje gyroskop (plynulé alpha/beta/gamma), kompas len pomaly dolaďuje smer severu.
   function onCamOrient(e) {
     if (e.alpha == null || e.beta == null || e.gamma == null) return;
@@ -393,7 +393,7 @@
     } catch (e) { alert('Kameru sa nepodarilo zapnúť (' + e.name + '). Povoľte prístup ku kamere v nastaveniach.'); return; }
     const v = $('#camv'); v.srcObject = cam.stream; v.play().catch(() => { });
     $('#cam').hidden = false; document.body.classList.add('camopen');
-    cam.on = true; cam.a = null; cam.kn = 0; cam.kx = 0; cam.ky = 1; cam.k = 0;
+    cam.on = true; cam.off = Astro.headOff.get(); cam.a = null; cam.kn = 0; cam.kx = 0; cam.ky = 1; cam.k = 0;
     window.addEventListener(EVT, onCamOrient);
     drawCam();
     setTimeout(() => { if (cam.on && cam.a == null) $('#caminfo').textContent = 'Toto zariadenie neposiela kompas – kamera funguje len na mobile.'; }, 2500);
@@ -438,9 +438,10 @@
       const lat = +p.coords.latitude.toFixed(5), lon = +p.coords.longitude.toFixed(5);
       const g = { name: 'Moja poloha', lat, lon, elev: -9999, gps: true };
       st.gps = g; st.loc = g; st.panX = st.panY = 0; showPlace(); setDay(new Date(st.d0), true);
+      // von posielame len polohu zaokrúhlenú na ~100 m
       const [el, rev] = await Promise.allSettled([
-        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`).then(r => r.json()),
-        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=sk&lat=${lat}&lon=${lon}`).then(r => r.json()),
+        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}`).then(r => r.json()),
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=sk&lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`).then(r => r.json()),
       ]);
       if (el.status === 'fulfilled' && el.value.elevation) g.elev = el.value.elevation[0];
       if (rev.status === 'fulfilled' && rev.value.address) { const a = rev.value.address; g.name = a.village || a.town || a.city || a.municipality || a.hamlet || a.suburb || g.name; }

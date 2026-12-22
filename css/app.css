@@ -26,6 +26,8 @@ button{cursor:pointer}
 section{margin-top:48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
 .msg{color:var(--mute);padding:28px 0;margin:0}
+.stale{margin:8px 0 0;font-size:13.5px;color:var(--mid)}
+#hits .osm span{color:var(--mid)}
 .note{color:var(--mute);font-size:13px;margin:10px 0 0}
 .tnum{font-variant-numeric:tabular-nums}
 

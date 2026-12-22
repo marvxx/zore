@@ -47,21 +47,45 @@
     $('#app').innerHTML = `<p class="msg">Načítavam predpoveď pre ${esc(loc.name)}…</p>`;
     try { localStorage.setItem('zore-loc', JSON.stringify(loc)); } catch (e) { }
     loadCams(loc);
+    // bez signálu (alebo keď sieť mešká) ukážeme poslednú uloženú predpoveď
+    let done = false;
+    const old = readSaved(loc), showOld = note => {
+      try { apply({ ...old.F }, { ts: old.ts, note }); return true; } catch (e) { return false; }
+    };
+    const slow = old && setTimeout(() => { if (!done && st.req === req) showOld('načítavam novšiu…'); }, 3500);
+    const req = st.req = {};
     try {
-      const F = await Model.loadOne(loc);
-      if (st.loc !== loc) return;
-      st.F = F; st.loc = F.loc; st.A = Model.analyse(F);
+      const F = await Model.loadOne(loc); done = true;
+      if (st.req !== req) return;
+      saveF(F); apply(F, null);
       try { localStorage.setItem('zore-loc', JSON.stringify(F.loc)); } catch (e) { }
+      if (st.mapStarted) loadMap();
+    } catch (e) {
+      done = true; if (st.req !== req) return;
+      if (old && showOld(e.message)) return;
+      $('#app').innerHTML = `<p class="msg">Predpoveď sa nepodarilo načítať (${esc(e.message)}). Skúste to znova o chvíľu.</p>`;
+    } finally { clearTimeout(slow); }
+  }
+  // posledných 8 miest ostáva uložených v zariadení
+  const fkey = l => l.lat.toFixed(3) + ',' + l.lon.toFixed(3);
+  const readAll = () => { try { return JSON.parse(localStorage.getItem('zore-fc')) || {}; } catch (e) { return {}; } };
+  const readSaved = l => readAll()[fkey(l)] || null;
+  function saveF(F) {
+    const all = readAll(); all[fkey(F.loc)] = { ts: Date.now(), F };
+    let keys = Object.keys(all).sort((a, b) => all[b].ts - all[a].ts);
+    for (let n = Math.min(8, keys.length); n > 0; n--) { // keď je málo miesta, uložíme menej
+      try { localStorage.setItem('zore-fc', JSON.stringify(Object.fromEntries(keys.slice(0, n).map(k => [k, all[k]])))); return; } catch (e) { }
+    }
+  }
+  function apply(F, stale) {
+      const A = Model.analyse(F);
+      st.F = F; st.loc = F.loc; st.A = A; st.stale = stale;
       const live = d => d.ev.filter(e => e.score != null && !e.past);
       let pick = st.want && st.A.days.flatMap(live).find(e => e.id === st.want);
       if (!pick) pick = st.A.best || st.A.days.flatMap(live)[0];
       st.want = null;
       st.day = pick ? +pick.id[0] : 0; st.sel = pick ? pick.id : null;
       render(true);
-      if (st.mapStarted) loadMap();
-    } catch (e) {
-      $('#app').innerHTML = `<p class="msg">Predpoveď sa nepodarilo načítať (${esc(e.message)}). Skúste to znova o chvíľu.</p>`;
-    }
   }
 
   // ---------------- hlavný pohľad ----------------
@@ -74,7 +98,7 @@
       : 'Najbližšie tri dni tu na výnimočné podmienky nevyzerá.';
     $('#app').innerHTML = `
       <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}
-        ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div><p class="best">${best}</p></div>
+        ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div>${st.stale ? `<p class="stale">Uložená predpoveď z ${fmtD(st.stale.ts, tz)} ${fmtT(st.stale.ts, tz)} · ${esc(st.stale.note)}</p>` : ''}<p class="best">${best}</p></div>
       <div class="days">${A.days.map((d, i) => {
         const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
         return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
@@ -92,6 +116,7 @@
     const open = e.id === st.sel, c = scoreCol(e.score);
     let time = e.at ? fmtT(e.at, tz) : '';
     if (e.sub) time = e.sub.replace('ráno', e.at ? fmtT(e.at, tz) : 'ráno');
+    if (e.inCloud) time = time.replace('stojíte v nej', 'v mraku');
     if (e.kind === 'night' && e.window) time = `najlepšie ${fmtT(e.window[0], tz)}–${fmtT(e.window[1], tz)}`;
     if (e.kind === 'aurora' && e.best) time = `najlepšie okolo ${fmtT(e.best, tz)}`;
     if (e.past) time += ' · už prebehlo';
@@ -320,7 +345,21 @@
         admin1: [OSM_KIND[x.type] || '', parts.slice(1, 3).join(', ')].filter(Boolean).join(' · ') };
     }).filter(x => x.name);
   }
-  function showHits(extra, all) {
+  // Nominatim nedovoľuje hľadať pri každom písmene – vrchy z OSM až po potvrdení
+  let osmFor = '', osmRes = [], geoFor = '', geoRes = [];
+  async function runOsm() {
+    const v = q.value.trim(); if (v.length < 2) return;
+    clearTimeout(timer);
+    osmFor = v; osmRes = []; showHits(geoFor === v ? geoRes : null, false, 'busy');
+    let fail = false;
+    const [a, b] = await Promise.allSettled([geoFor === v ? geoRes : geoSearch(v), osmSearch(v)]);
+    if (q.value.trim() !== v) return;
+    if (a.status === 'fulfilled') { geoFor = v; geoRes = a.value; }
+    if (b.status === 'fulfilled') osmRes = b.value; else { fail = true; osmFor = ''; }
+    showHits([...geoRes, ...osmRes], false, fail ? 'fail' : 'done');
+  }
+  const geoSearch = async v => (await Model.getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&language=sk&name=' + encodeURIComponent(v))).results || [];
+  function showHits(extra, all, osm) {
     const v = plain(q.value.trim());
     const pre = allPlaces().filter(p => all || plain(p.name).includes(v));
     found = pre.map(p => ({ ...p, sub: (isFav(p) && !isPreset(p) ? '★ ' : '') + p.elev + ' m · ' + p.area }));
@@ -330,30 +369,28 @@
       const el = x.elevation != null && x.elevation > -500 ? Math.round(x.elevation) : null;
       found.push({ name: x.name, lat: x.latitude, lon: x.longitude, elev: el ?? -9999, area: x.admin1 || x.country || '', sub: [el != null ? el + ' m' : '', x.admin1 || x.country || ''].filter(Boolean).join(' · ') });
     });
-    hits.innerHTML = (all ? '<h4>Vyhliadky a moje miesta</h4>' : '') + (found.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></button>`).join('') || `<p>${extra ? 'Nič sme nenašli.' : 'Hľadám…'}</p>`);
+    hits.innerHTML = (all ? '<h4>Vyhliadky a moje miesta</h4>' : '') + (found.map((x, i) => `<button type="button" data-i="${i}"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></button>`).join('') || `<p>${extra ? 'Nič sme nenašli.' : 'Hľadám…'}</p>`)
+      + (all || v.length < 2 || osm === 'done' ? '' : osm === 'busy' ? '<p>Hľadám vrchy a vyhliadky…</p>' : `<button type="button" class="osm" data-osm><span>${osm === 'fail' ? 'Nepodarilo sa, skúsiť znova' : 'Hľadať aj vrchy a vyhliadky'}</span><small>OpenStreetMap</small></button>`);
     hits.hidden = false;
   }
   q.addEventListener('input', () => {
     clearTimeout(timer); const v = q.value.trim();
     if (!v) { hits.hidden = true; return; }
-    showHits(); if (v.length < 2) return;
+    osmFor = ''; showHits(); if (v.length < 2) return;
     timer = setTimeout(async () => {
       try {
-        const [a, b] = await Promise.allSettled([
-          Model.getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&language=sk&name=' + encodeURIComponent(v)),
-          v.length >= 3 ? osmSearch(v) : Promise.resolve([])]);
-        const res = [...(a.status === 'fulfilled' ? a.value.results || [] : []), ...(b.status === 'fulfilled' ? b.value : [])];
-        if (q.value.trim() === v) showHits(res);
-      } catch (e) { if (q.value.trim() === v) showHits([]); }
+        const res = await geoSearch(v);
+        if (q.value.trim() === v && osmFor !== v) { geoFor = v; geoRes = res; showHits(res); }
+      } catch (e) { if (q.value.trim() === v && osmFor !== v) showHits([]); }
     }, 550);
   });
-  q.addEventListener('keydown', ev => { if (ev.key === 'Escape') hits.hidden = true; if (ev.key === 'Enter' && !hits.hidden && found[0]) go(found[0]); });
-  hits.addEventListener('click', ev => { const b = ev.target.closest('[data-i]'); if (b) go(found[+b.dataset.i]); });
+  q.addEventListener('keydown', ev => { if (ev.key === 'Escape') hits.hidden = true; if (ev.key === 'Enter') { const v = q.value.trim(); if (v && osmFor !== v) runOsm(); else if (!hits.hidden && found[0]) go(found[0]); } });
+  hits.addEventListener('click', ev => { if (ev.target.closest('[data-osm]')) { ev.stopPropagation(); runOsm(); return; } const b = ev.target.closest('[data-i]'); if (b) go(found[+b.dataset.i]); });
   $('#list').addEventListener('click', ev => { ev.stopPropagation(); if (!hits.hidden && !q.value) { hits.hidden = true; return; } q.value = ''; showHits(null, true); });
   $('#geo').addEventListener('click', () => {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(async p => {
-      const lat = +p.coords.latitude.toFixed(4), lon = +p.coords.longitude.toFixed(4);
+      const lat = +p.coords.latitude.toFixed(3), lon = +p.coords.longitude.toFixed(3);
       let elev = -9999;
       try { elev = Math.round((await Model.getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`)).elevation[0]); } catch (e) { }
       go({ name: 'Moja poloha', lat, lon, elev, area: '' });
@@ -399,6 +436,7 @@
   // ---------------- štart ----------------
   let start = PLACES.find(p => p.name === 'Veľký Choč');
   try { const s = JSON.parse(localStorage.getItem('zore-loc')); if (s && s.name && isFinite(s.lat)) start = s; } catch (e) { }
+  if (start.name === 'Moja poloha') start = { ...start, lat: +start.lat.toFixed(3), lon: +start.lon.toFixed(3) }; // von len ~100 m presnosť
   load(start);
   renderMap();
   // mapa stojí desiatky dotazov – načíta sa, až keď k nej človek doroluje
