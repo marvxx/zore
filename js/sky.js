@@ -112,6 +112,10 @@
     const mo = Astro.moon(t, lat, lon), so = Astro.sun(t, lat, lon);
     return { t, stars, lines, con, names, mw, planets, core: E(CORE[0], CORE[1]), moon: { v: fromAltAz(mo.alt, mo.az), ph: Astro.moonPhase(t) }, sun: { v: fromAltAz(so.alt, so.az), alt: so.alt } };
   }
+  // skutočný obzor (kopce)
+  const horOf = Horizon.loader(() => { drawDial(); drawInfo(); if (ar.on) drawAR(); });
+  const hor = () => horOf(st.loc).H, hillAt = az => { const H = hor(); return H ? Horizon.at(H, az) : 0; };
+  const hidden = v => { const H = hor(), a = altOf(v); return a > 0 && !!H && a < Horizon.at(H, azOf(v)); };
   const tNow = () => st.t0 + st.min * 6e4;
   function pos() { const t = tNow(); if (!st.pos || st.pos.t !== t || st.pos.loc !== st.loc) { st.pos = positions(t); st.pos.loc = st.loc; } return st.pos; }
 
@@ -233,6 +237,11 @@
     ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.setLineDash([3, 5]);
     [30, 60].forEach(h => { ctx.beginPath(); ctx.arc(cx, cy, R * Math.tan((90 - h) * RAD / 2), 0, 7); ctx.stroke(); }); ctx.setLineDash([]);
     render(ctx, V, P);
+    if (hor()) { // kopce po okraji
+      ctx.beginPath();
+      for (let az = 0; az <= 360; az += 1) { const [x, y] = V.xy(fromAltAz(Math.max(0, hillAt(az)), az)); az ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.arc(cx, cy, R + 2, 0, 7); ctx.fillStyle = '#1c2a24'; ctx.fill('evenodd');
+    }
     ctx.restore();
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = '#3a4560'; ctx.lineWidth = 1.5; ctx.stroke();
     [['S', 0], ['V', 90], ['J', 180], ['Z', 270]].forEach(([l, az]) => {
@@ -258,7 +267,7 @@
     st.hits.forEach(h => { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h; } });
     if (!best) { el.hidden = true; return; }
     const alt = altOf(best.v), az = azOf(best.v);
-    el.innerHTML = `<b>${esc(best.name)}</b>${best.sub ? `<small>${esc(best.sub)}</small>` : ''}<small>${alt > 0 ? `${dirName(az)} ${Math.round(az)}°, výška ${Math.round(alt)}°` : 'pod obzorom'}</small>`;
+    el.innerHTML = `<b>${esc(best.name)}</b>${best.sub ? `<small>${esc(best.sub)}</small>` : ''}<small>${alt > 0 ? `${dirName(az)} ${Math.round(az)}°, výška ${Math.round(alt)}°${hidden(best.v) ? ' · za kopcom' : ''}` : 'pod obzorom'}</small>`;
     el.hidden = false;
     const hb = host.getBoundingClientRect(), w = el.offsetWidth;
     el.style.left = Math.max(6, Math.min(hb.width - w - 6, best.x - w / 2)) + 'px'; el.style.top = Math.max(6, best.y - el.offsetHeight - 14) + 'px';
@@ -277,7 +286,7 @@
       let s = null, e = null, best = null;
       for (let t = from; t <= to; t += 6e5) {
         const sun = Astro.sun(t, lat, lon).alt, v = vecAt(t), alt = altOf(v);
-        if (sun < sunLim && alt > minAlt) { if (s == null) s = t; e = t; if (!best || alt > best.alt) best = { t, alt, az: azOf(v) }; }
+        if (sun < sunLim && alt > minAlt && alt > hillAt(azOf(v))) { if (s == null) s = t; e = t; if (!best || alt > best.alt) best = { t, alt, az: azOf(v) }; }
       }
       return s == null ? null : { s, e, best };
     };
@@ -293,12 +302,13 @@
       const w = windowOf(coreAt, -15, 8, a + k * 864e5, a + (k + 1) * 864e5);
       if (w && w.e - w.s >= 18e5) next = w;
     }
-    return { darkA, darkB, set, rise, mrise: (mx.find(x => x.rise) || {}).t, mset: (mx.find(x => !x.rise) || {}).t, ph, planets, core, next };
+    return { darkA, darkB, set, rise, mrise: (mx.find(x => x.rise) || {}).t, mset: (mx.find(x => !x.rise) || {}).t, hm: hor() && Horizon.riseSet(hor(), 'moon', a, b, lat, lon, (mx.find(x => x.rise) || {}).t, (mx.find(x => !x.rise) || {}).t), ph, planets, core, next };
   }
   function drawInfo() {
     const N = nightInfo();
     const phaseName = (p, ill) => p < 0.03 || p > 0.97 ? 'nov' : Math.abs(p - 0.5) < 0.03 ? 'spln' : p < 0.5 ? (ill < 0.45 ? 'dorastajúci kosák' : ill < 0.55 ? 'prvá štvrť' : 'dorastá') : (ill < 0.45 ? 'ubúdajúci kosák' : ill < 0.55 ? 'posledná štvrť' : 'ubúda');
     const row = (icon, name, sub, val) => `<div class="row"><span class="dot">${icon}</span><span class="lab">${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${val}</b></div>`;
+    const mh = (ev, flat, rise) => !N.hm || !flat ? '' : !ev ? '⛰ za kopcom, nevidno' : Math.abs(ev.t - flat) < 12e4 ? '' : `⛰ ${rise ? (ev.t > flat ? 'spoza kopca' : 'z výšky už') : (ev.t < flat ? 'za kopec' : 'z výšky ešte do')} ${fmt(ev.t)}`;
     const moonGood = N.ph.ill < 0.25;
     const vis = N.planets.filter(p => p.w).sort((x, y) => x.mag - y.mag), hid = N.planets.filter(p => !p.w);
     $('#info').innerHTML = `
@@ -307,8 +317,8 @@
         <div class="rows">
           ${row('🌙', 'Úplná tma', 'Slnko 18° pod obzorom', N.darkA && N.darkB ? `${fmt(N.darkA)} – ${fmt(N.darkB)}` : 'nenastane')}
           ${row(moonGood ? '🌑' : '🌕', 'Mesiac', `${phaseName(N.ph.phase, N.ph.ill)} · ${moonGood ? 'tmavá obloha' : 'presvetľuje oblohu'}`, `${Math.round(N.ph.ill * 100)} %`)}
-          ${row('↑', 'Východ Mesiaca', '', fmt(N.mrise))}
-          ${row('↓', 'Západ Mesiaca', '', fmt(N.mset))}
+          ${row('↑', 'Východ Mesiaca', mh(N.hm && N.hm.rise, N.mrise, true), fmt(N.mrise))}
+          ${row('↓', 'Západ Mesiaca', mh(N.hm && N.hm.set, N.mset, false), fmt(N.mset))}
         </div>
       </div>
       <div class="card sunsum">
@@ -321,7 +331,7 @@
       <div class="card sunsum">
         <h3>Planéty túto noc</h3>
         <div class="rows">${vis.map(p => row(`<i style="background:${p.col}"></i>`, p.name, `najvyššie ${fmt(p.w.best.t)} na ${dirName(p.w.best.az)}, ${Math.round(p.w.best.alt)}° · jas ${p.mag.toFixed(1)} mag`, `${fmt(p.w.s)} – ${fmt(p.w.e)}`)).join('') || '<p class="hint">Žiadna planéta nebude v tme dosť vysoko.</p>'}
-        ${hid.length ? `<p class="hint">Nevidno: ${hid.map(p => p.name).join(', ')} (blízko Slnka alebo pod obzorom).</p>` : ''}</div>
+        ${hid.length ? `<p class="hint">Nevidno: ${hid.map(p => p.name).join(', ')} (blízko Slnka, pod obzorom alebo za kopcom).</p>` : ''}</div>
       </div>`;
   }
 
@@ -385,6 +395,15 @@
     for (let i = 1; i < hz.length; i++) { const a = V.cam(hz[i - 1]), b = V.cam(hz[i]); if (V.depth(a) > 0 && V.depth(b) > 0) { const p = V.xy(a), q = V.xy(b); actx.moveTo(p[0], p[1]); actx.lineTo(q[0], q[1]); } }
     actx.stroke(); actx.setLineDash([]);
     render(actx, V, P);
+    if (hor()) { // hrebeň kopcov; bez kamery aj plocha pod ním
+      const top = [], low = []; for (let az = 0; az <= 360; az += 0.5) { const h = hillAt(az); top.push(V.cam(fromAltAz(h, az))); low.push(V.cam(fromAltAz(Math.min(h, 0) - 6, az))); }
+      if (!ar.cam) { actx.fillStyle = 'rgba(20,32,26,.92)'; actx.beginPath();
+        for (let i = 1; i < top.length; i++) { const q = [top[i - 1], top[i], low[i], low[i - 1]]; if (q.every(c => V.depth(c) > 0)) { q.forEach((c, k) => { const [x, y] = V.xy(c); k ? actx.lineTo(x, y) : actx.moveTo(x, y); }); actx.closePath(); } }
+        actx.fill(); }
+      actx.strokeStyle = '#9be0ae'; actx.lineWidth = 2; actx.lineJoin = 'round'; actx.beginPath();
+      for (let i = 1; i < top.length; i++) if (V.depth(top[i - 1]) > 0 && V.depth(top[i]) > 0) { const p = V.xy(top[i - 1]), q = V.xy(top[i]); actx.moveTo(p[0], p[1]); actx.lineTo(q[0], q[1]); }
+      actx.stroke();
+    }
     for (let az = 0; az < 360; az += 45) {
       const c = V.cam(fromAltAz(0, az)); if (V.depth(c) <= 0) continue; const [x, y] = V.xy(c);
       actx.font = `${az % 90 ? 600 : 800} ${az % 90 ? 13 : 17}px system-ui,sans-serif`; actx.textAlign = 'center'; actx.fillStyle = az === 0 ? '#ff9b8e' : '#fff';
@@ -404,7 +423,7 @@
     const cands = [{ name: 'Mesiac', v: P.moon.v }, ...P.planets.filter(p => p.mag < 1.5).map(p => ({ name: p.name, v: p.v })), ...P.names.filter(n => n.m < 1.6).map(n => ({ name: n.name, v: n.v }))];
     if (P.sun.alt > 0) cands.push({ name: 'Slnko', v: P.sun.v });
     let best = null, bd = 25;
-    cands.forEach(c => { if (altOf(c.v) < 0) return; const d = Math.acos(Math.max(-1, Math.min(1, c.v[0] * fwd[0] + c.v[1] * fwd[1] + c.v[2] * fwd[2]))) * DEG; if (d < bd) { bd = d; best = c; } });
+    cands.forEach(c => { if (altOf(c.v) < 0 || hidden(c.v)) return; const d = Math.acos(Math.max(-1, Math.min(1, c.v[0] * fwd[0] + c.v[1] * fwd[1] + c.v[2] * fwd[2]))) * DEG; if (d < bd) { bd = d; best = c; } });
     const msg = $('#armsg');
     if (!best) { msg.textContent = 'V strede nevidím nič jasné. Namierte zameriavač na Mesiac, planétu alebo jasnú hviezdu.'; }
     else {

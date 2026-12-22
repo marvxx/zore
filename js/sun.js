@@ -41,6 +41,23 @@
     const ct = document.getElementById('camtime'); if (ct) { ct.max = $('#time').max; ct.value = st.min; }
     draw();
   }
+  // skutočný obzor (kopce) – dopočíta sa, keď sa stiahnu výšky terénu
+  const horOf = Horizon.loader(() => { computeHills(); draw(); if (cam.on) drawCam(); });
+  function computeHills() {
+    const h = horOf(st.loc), D = st.data, { lat, lon } = st.loc; st.hor = h.H; st.horState = h.state;
+    D.hs = h.H && Horizon.riseSet(h.H, 'sun', st.d0, st.d1, lat, lon, D.rise, D.set);
+    D.hm = h.H && Horizon.riseSet(h.H, 'moon', st.d0, st.d1, lat, lon, D.mrise, D.mset);
+  }
+  // text k času: kedy teleso naozaj vyjde spoza kopca / zapadne zaň
+  function hill(ev, flat, rise) {
+    if (!flat) return '';
+    if (st.horState !== 'ok') return st.horState === 'fail' ? 'kopce sa nepodarilo načítať' : 'počítam kopce…';
+    if (!ev) return 'za kopcom, nevidno';
+    const d = Math.round((ev.t - flat) / 6e4);
+    if (Math.abs(d) < 2) return 'obzor je voľný';
+    if (rise) return d > 0 ? `spoza kopca <b>${fmt(ev.t)}</b>` : `z výšky už <b>${fmt(ev.t)}</b>`;
+    return d < 0 ? `za kopec <b>${fmt(ev.t)}</b>` : `z výšky ešte do <b>${fmt(ev.t)}</b>`;
+  }
   function compute() {
     const { lat, lon } = st.loc, a = st.d0, b = st.d1;
     const sx = Astro.crossings('sun', a, b, lat, lon, -0.833), mx = Astro.crossings('moon', a, b, lat, lon, -0.833);
@@ -56,6 +73,7 @@
       blueAm: [pairAm(-6), pairAm(-4)], goldAm: [pairAm(-4), pairAm(6)], goldPm: [pairPm(6), pairPm(-4)], bluePm: [pairPm(-4), pairPm(-6)],
       ill: Astro.moonPhase(a + 432e5),
     };
+    computeHills();
   }
 
   // ---------------- kompasový kruh (obloha zhora) ----------------
@@ -70,6 +88,11 @@
     const txt = (x, y, s, c = '#f3efe8', size = 12, anchor = 'middle', w = 400) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${c}" font-size="${size}" font-weight="${w}" text-anchor="${anchor}" dominant-baseline="middle" style="paint-order:stroke;stroke:#0b0e16;stroke-width:3px">${esc(s)}</text>`;
     let o = `<defs><radialGradient id="sky" r=".6"><stop offset="0" stop-color="#1e2846"/><stop offset="1" stop-color="#0d1120"/></radialGradient></defs>`;
     o += `<circle r="${R}" fill="url(#sky)" stroke="#3a4560" stroke-width="1.5"/>`;
+    if (st.hor) { // kopce po okraji kruhu
+      const top = [], rim = [];
+      for (let az = 0; az <= 360; az += 1) { top.push(xy(az, Math.max(0, Horizon.at(st.hor, az)), rot).map(v => v.toFixed(1)).join(' ')); rim.unshift(xy(az, 0, rot).map(v => v.toFixed(1)).join(' ')); }
+      o += `<path d="M${top.join('L')}L${rim.join('L')}z" fill="#4d6b57" stroke="#8fb79a" stroke-width=".8"/>`;
+    }
     [30, 60].forEach(h => o += `<circle r="${R * (90 - h) / 90}" fill="none" stroke="#2a3350" stroke-dasharray="3 5"/>`);
     for (let az = 0; az < 360; az += 15) {
       const [x1, y1] = xy(az, 0, rot), k = az % 90 === 0 ? 14 : az % 45 === 0 ? 9 : 5, f = (R + k) / R;
@@ -202,7 +225,7 @@
     const az = ms => Astro.sun(ms, lat, lon).az, maz = ms => Astro.moon(ms, lat, lon).az;
     const len = D.rise && D.set ? D.set - D.rise : null;
     const dir = a => `<span class="dir">${arrow(a)}${dirName(a)} ${Math.round(a)}°</span>`;
-    const hero = (k, name, ms, a, none) => `<div class="hero ${k}">${ico(k)}<span class="lab">${name}</span><b class="tnum">${ms ? fmt(ms) : '–'}</b>${ms ? dir(a) : `<span class="dir">${none}</span>`}</div>`;
+    const hero = (k, name, ms, a, none, hl) => `<div class="hero ${k}">${ico(k)}<span class="lab">${name}</span><b class="tnum">${ms ? fmt(ms) : '–'}</b>${ms ? dir(a) : `<span class="dir">${none}</span>`}${hl ? `<span class="hill tnum">⛰ ${hl}</span>` : ''}</div>`;
     const row = (k, name, val, sub) => `<div class="row">${ico(k, k)}<span class="lab">${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="tnum">${val}</b></div>`;
     // dĺžka dňa a zmena oproti včerajšku
     const dayLen = (d0, d1) => { const x = Astro.crossings('sun', d0, d1, lat, lon, -0.833), r = x.find(c => c.rise), z = x.find(c => !c.rise); return r && z ? z.t - r.t : null; };
@@ -221,7 +244,7 @@
     const ph = D.ill.phase, ill = D.ill.ill;
     $('#facts').innerHTML = `
       <div class="card sunsum">
-        <div class="heros">${hero('rise', 'Východ', D.rise, D.rise && az(D.rise), 'nevychádza')}${hero('set', 'Západ', D.set, D.set && az(D.set), 'nezapadá')}</div>
+        <div class="heros">${hero('rise', 'Východ', D.rise, D.rise && az(D.rise), 'nevychádza', hill(D.hs && D.hs.rise, D.rise, true))}${hero('set', 'Západ', D.set, D.set && az(D.set), 'nezapadá', hill(D.hs && D.hs.set, D.set, false))}</div>
         ${dayBar(D, t)}
         <div class="rows">
           ${row('gold', 'Zlatá hodina', rng(D.goldAm[0], D.goldAm[1]), 'ráno')}
@@ -235,8 +258,8 @@
       <div class="card moonsum">
         <div class="mtop">${moonIcon(ph)}<div><span class="lab">Mesiac</span><b>${phaseName(ph, ill)}</b><small class="tnum">osvetlený na ${Math.round(ill * 100)} %</small></div></div>
         <div class="rows">
-          ${row('mrise', 'Východ Mesiaca', D.mrise ? fmt(D.mrise) : '–', D.mrise ? `${dirName(maz(D.mrise))} ${Math.round(maz(D.mrise))}°` : 'v tento deň nevychádza')}
-          ${row('mset', 'Západ Mesiaca', D.mset ? fmt(D.mset) : '–', D.mset ? `${dirName(maz(D.mset))} ${Math.round(maz(D.mset))}°` : 'v tento deň nezapadá')}
+          ${row('mrise', 'Východ Mesiaca', D.mrise ? fmt(D.mrise) : '–', D.mrise ? `${dirName(maz(D.mrise))} ${Math.round(maz(D.mrise))}° · ⛰ ${hill(D.hm && D.hm.rise, D.mrise, true)}` : 'v tento deň nevychádza')}
+          ${row('mset', 'Západ Mesiaca', D.mset ? fmt(D.mset) : '–', D.mset ? `${dirName(maz(D.mset))} ${Math.round(maz(D.mset))}° · ⛰ ${hill(D.hm && D.hm.set, D.mset, false)}` : 'v tento deň nezapadá')}
         </div>
       </div>`;
   }
@@ -347,6 +370,11 @@
       const big = az % 90 === 0, lab = { 0: 'S', 90: 'V', 180: 'J', 270: 'Z' }[az] || (az % 45 === 0 ? dirName(az) : az + '°');
       o += `<line x1="${p[0]}" y1="${p[1] - (big ? 12 : 6)}" x2="${p[0]}" y2="${p[1] + (big ? 12 : 6)}" stroke="#fff" stroke-width="${big ? 2.5 : 1.2}"/>` + T(p[0], p[1] + (big ? 32 : 24), lab, az === 0 ? '#ff9b8e' : '#fff', big ? 18 : 12, big ? 800 : 500);
     }
+    // skutočný hrebeň kopcov
+    if (st.hor) {
+      const rg = []; for (let az = 0; az <= 360; az += 0.5) rg.push(P(az, Horizon.at(st.hor, az)));
+      o += path(rg, 'stroke="rgba(0,0,0,.5)" stroke-width="5" stroke-linejoin="round"') + path(rg, 'stroke="#9be0ae" stroke-width="2.5" stroke-linejoin="round"');
+    }
     // výška 10° a 20° nad obzorom (pomôcka na odhad kopcov)
     [10, 20].forEach(h => { const l = []; for (let az = 0; az <= 360; az += 3) l.push(P(az, h)); o += path(l, 'stroke="rgba(255,255,255,.25)" stroke-width="1" stroke-dasharray="2 8"'); });
     // dráha Mesiaca
@@ -362,6 +390,9 @@
       o += `<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="none" stroke="${col}" stroke-width="3"/><line x1="${q[0]}" y1="${q[1] + 9}" x2="${q[0]}" y2="${q[1] + (body === 'moon' ? 70 : 46)}" stroke="${col}" stroke-width="1.5"/>` + T(q[0], q[1] + (body === 'moon' ? 86 : 62), label, col, 16, 800); };
     mark(D.rise, 'sun', '#ffab6b', '↑ ' + fmt(D.rise)); mark(D.set, 'sun', '#ff6f86', '↓ ' + fmt(D.set));
     mark(D.mrise, 'moon', '#e6e9f2', '☾ ↑ ' + fmt(D.mrise)); mark(D.mset, 'moon', '#c4cad8', '☾ ↓ ' + fmt(D.mset));
+    // kde sa naozaj ukáže spoza kopca / zapadne zaň
+    const real = (ev, flat, col, a) => { if (!ev || !flat || Math.abs(ev.t - flat) < 12e4) return; const q = P(ev.az, ev.alt); if (q) o += `<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${col}" stroke="#000" stroke-width="2"/>` + T(q[0], q[1] - 30, `⛰ ${a} ${fmt(ev.t)}`, col, 15, 800); };
+    if (D.hs) { real(D.hs.rise, D.rise, '#ffab6b', '↑'); real(D.hs.set, D.set, '#ff6f86', '↓'); }
     // poloha v zvolenom čase
     const t = st.d0 + st.min * 6e4, sn = Astro.sun(t, lat, lon), mn = Astro.moon(t, lat, lon);
     if (mn.alt > -1) { const q = P(mn.az, mn.alt); if (q) o += `<circle cx="${q[0]}" cy="${q[1]}" r="13" fill="#eeeadb" stroke="#000" stroke-opacity=".5" stroke-width="2"/>`; }

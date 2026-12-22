@@ -39,6 +39,8 @@
 .hero.rise .ico{color:#ffb47a}.hero.set .ico{color:#ff8f9c}
 .hero .lab{color:var(--mute);font-size:13px}
 .hero b{font-family:var(--serif);font-size:32px;font-weight:600;line-height:1.1}
+.hill{color:var(--mute);font-size:13px;margin-top:4px}
+.hero .hill b{font:inherit;font-weight:700;color:#9be0ae}.row .lab small b{font-size:inherit;color:#9be0ae}
 .dir{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:13.5px;margin-top:2px}
 .azarrow{width:18px;height:18px;color:var(--ink)}
 .daybar{margin:16px 2px 4px}
