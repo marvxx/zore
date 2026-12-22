@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZORE – Denník</title>
+<meta name="theme-color" content="#0b0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css?v=31">
+<link rel="stylesheet" href="css/sun.css?v=31">
+<link rel="stylesheet" href="css/diary.css?v=31">
+<script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="sunpage">
+<div class="wrap">
+<header class="sunhead">
+  <a class="back" href="./" aria-label="Späť na predpoveď"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>ZORE</a>
+  <div class="sunplace"><b>Denník</b><small>Vyšlo, alebo nevyšlo?</small></div>
+  <span></span>
+</header>
+
+<main id="den"></main>
+
+<section>
+  <h2>Záloha</h2>
+  <p class="note">Denník je uložený len v tomto zariadení. Ak appku zmažete, zmiznú aj zápisy, preto si občas uložte zálohu.</p>
+  <div class="dback"><button type="button" id="dsave">Uložiť zálohu</button><label>Načítať zálohu<input type="file" id="dload" accept=".json,application/json"></label></div>
+</section>
+<details class="how card">
+  <summary>Ako to funguje</summary>
+  <p>Vždy, keď otvoríte predpoveď miesta, appka si zapamätá skóre všetkých modelov pre udalosti, ktoré ešte nezačali. Do denníka ide <b>posledná predpoveď spred udalosti</b>, nie tá, ktorá sa po nej opraví.</p>
+  <p>Zapisujte aj neúspechy a pekné chvíle, ktoré predpoveď nečakala. Keby ste zapisovali len to, čo vyšlo, porovnanie by nič nehovorilo.</p>
+  <p><b>Chyba modelu:</b> „vyšlo“ počítame ako 100, „tak napoly“ ako 50 a „nevyšlo“ ako 0 bodov. Porovnávame to so skóre, ktoré model hlásil. Veľké omyly vážia viac ako malé. „Stred“ je prostredné skóre z piatich modelov.</p>
+  <p>Do porovnania modelov idú len udalosti, pri ktorých poznáme všetkých päť. Ranná hmla a polárna žiara sa preto rátajú len do celkového skóre.</p>
+</details>
+</div>
+<script src="js/diary.js?v=31"></script>
+<script src="js/dennik.js?v=31"></script>
+</body>
+</html>

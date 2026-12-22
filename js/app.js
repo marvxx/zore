@@ -57,12 +57,12 @@
     try {
       const F = await Model.loadOne(loc); done = true;
       if (st.req !== req) return;
-      saveF(F); apply(F, null);
+      saveF(F); apply(F, null); Diary.snap(F, st.A, false);
       try { localStorage.setItem('zore-loc', JSON.stringify(F.loc)); } catch (e) { }
       if (st.mapStarted) loadMap();
       Model.loadModels(F).then(ens => { // istota sa dopočíta na pozadí
         F.ens = ens; saveF(F); if (st.F === F) render(false);
-      }).catch(() => { });
+      }).catch(() => { }).then(() => Diary.snap(F, Model.analyse(F), true)).catch(() => { });
     } catch (e) {
       done = true; if (st.req !== req) return;
       if (old && showOld(e.message)) return;
@@ -103,6 +103,7 @@
     $('#app').innerHTML = `
       <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}
         ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div>${st.stale ? `<p class="stale">Uložená predpoveď z ${fmtD(st.stale.ts, tz)} ${fmtT(st.stale.ts, tz)} · ${esc(st.stale.note)}</p>` : ''}<p class="best">${best}${bc ? ` · istota ${SURE[bc.level]}` : ''}</p></div>
+      ${asks()}
       <div class="days">${A.days.map((d, i) => {
         const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
         return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
@@ -128,6 +129,20 @@
       ${c.list.map(m => `<div class="mod"><span>${m.name} <small>${m.from}</small></span><span class="mb"><i style="width:${m.score}%;background:${scoreCol(m.score)}"></i><u style="left:${e.score}%"></u></span><b class="tnum">${m.score} %</b></div>`).join('')}
       <small class="modn">Zvislá čiarka je naše skóre ${e.score} %.</small></div>`;
   }
+  // ---------------- denník ----------------
+  const dayOf = e => st.A.days[+e.id[0]];
+  const didOf = e => Diary.idOf(st.F, dayOf(e), e);
+  const baseOf = e => Diary.make(st.F, dayOf(e), e, st.stale ? st.stale.ts : Date.now());
+  function asks() { // po udalosti, na ktorú sa človek chystal
+    const w = Diary.waiting();
+    if (!w.length) return st.rated ? '<div class="card asks" role="status">Zapísané. <a href="dennik.html">Otvoriť denník</a></div>' : '';
+    return `<div class="card asks"><h3>Ako to dopadlo?</h3>${w.slice(0, 2).map(x => `<div><div class="dhead"><b>${esc(x.n)}</b><small class="tnum">${Diary.KIND[x.k]} · ${Diary.when(x)}</small></div>${Diary.buttons(x.id, null)}<button type="button" class="dlink" data-hide="${esc(x.id)}">Nebol som tam</button></div>`).join('')}${w.length > 2 ? `<p><a href="dennik.html">Ďalšie čakajú v denníku: ${w.length - 2}</a></p>` : ''}</div>`;
+  }
+  function diaryBox(e) {
+    const id = didOf(e), x = Diary.get(id);
+    if (!Diary.started(e)) return `<div class="dact"><button type="button" class="going" data-plan="${e.id}" aria-pressed="${!!x}">${x ? '✓ Idem fotiť' : 'Idem fotiť'}</button><p>${x ? 'Po udalosti sa opýtame, ako to dopadlo.' : 'Pridá sa do denníka a po udalosti sa opýtame, ako to dopadlo.'}</p></div>`;
+    return `<div class="dact"><h4>Ako to dopadlo?</h4>${Diary.buttons(id, x ? x.r : null)}<p>${x && x.r != null ? `${Diary.said(x)}. <a href="dennik.html">Otvoriť denník</a>` : 'Zapíše sa do denníka.'}</p></div>`;
+  }
   function eventCard(e, k, tz, anim) {
     const cf = conf(e);
     const open = e.id === st.sel, c = scoreCol(e.score);
@@ -137,8 +152,9 @@
     if (e.kind === 'night' && e.window) time = `najlepšie ${fmtT(e.window[0], tz)}–${fmtT(e.window[1], tz)}`;
     if (e.kind === 'aurora' && e.best) time = `najlepšie okolo ${fmtT(e.best, tz)}`;
     if (e.past) time += ' · už prebehlo';
+    if (!Diary.started(e) && Diary.get(didOf(e))) time += ' · idem fotiť';
     const det = open ? `<div class="det">${e.fig ? `<div class="fig"><svg id="fig" role="img" aria-label="Graf: ${esc(e.name)}"></svg></div>` : ''}
-      <ul class="why">${e.why.map(([cls, t]) => `<li class="${cls}">${esc(t)}</li>`).join('')}</ul>${cf ? models(e, cf) : ''}
+      <ul class="why">${e.why.map(([cls, t]) => `<li class="${cls}">${esc(t)}</li>`).join('')}</ul>${cf ? models(e, cf) : ''}${diaryBox(e)}
       <details class="how"><summary>Ako čítať graf</summary><p>${CAPTION[e.kind]} <a href="#${HELP[e.kind]}" data-term="${HELP[e.kind]}">Viac o pojme</a></p></details></div>` : '';
     return `<div class="card ev${open ? ' open' : ''}${e.past ? ' past' : ''}" style="--c:${c};--w:${e.score}%;--k:${anim ? k : 0}">
       <button type="button" data-id="${e.id}" aria-expanded="${open}"><span class="n"><b>${esc(e.name)}</b><small class="tnum">${esc(time)}</small>${cf ? `<small class="sure l${cf.level}"><i></i><i></i><i></i> istota ${SURE[cf.level]}</small>` : ''}</span>
@@ -440,6 +456,18 @@
   $('#app').addEventListener('click', ev => {
     const d = ev.target.closest('[data-day]'), b = ev.target.closest('[data-id]');
     if (ev.target.closest('[data-fav]')) { toggleFav(); return; }
+    const p = ev.target.closest('[data-plan]'), r = ev.target.closest('[data-rate]'), h = ev.target.closest('[data-hide]');
+    if (p || r || h) {
+      const evs = st.A.days.flatMap(x => x.ev).filter(e => e.score != null); let ok = true;
+      if (h) Diary.hide(h.dataset.hide);
+      else if (p) { const e = evs.find(x => x.id === p.dataset.plan), id = didOf(e); ok = Diary.get(id) ? Diary.drop(id) : Diary.put(baseOf(e), {}); }
+      else {
+        const id = r.dataset.did, e = evs.find(x => didOf(x) === id), x = Diary.get(id) || (e && baseOf(e));
+        ok = !!x && Diary.rate(x, +r.dataset.rate); st.rated = ok && !!r.closest('.asks');
+      }
+      if (!ok) alert('Zápis sa nepodarilo uložiť, v zariadení asi nie je miesto.');
+      render(false); return;
+    }
     if (d) {
       st.day = +d.dataset.day;
       const live = st.A.days[st.day].ev.filter(e => e.score != null);

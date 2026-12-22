@@ -1,6 +1,6 @@
 // ZORE – offline cache rozhrania (dáta o počasí sa vždy načítajú zo siete)
-const CACHE = 'zore-v30';
-const SHELL = ['./', 'index.html', 'css/app.css?v=30', 'js/config.js?v=30', 'js/astro.js?v=30', 'js/data.js?v=30', 'js/horizon.js?v=30', 'js/model.js?v=30', 'js/app.js?v=30', 'slnko.html', 'nebo.html', 'plan.html', 'css/plan.css?v=30', 'js/plan.js?v=30', 'css/sky.css?v=30', 'js/sky-data.js?v=30', 'js/sky.js?v=30', 'css/sun.css?v=30', 'js/sun.js?v=30', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'zore-v31';
+const SHELL = ['./', 'index.html', 'css/app.css?v=31', 'js/config.js?v=31', 'js/astro.js?v=31', 'js/data.js?v=31', 'js/horizon.js?v=31', 'js/model.js?v=31', 'js/app.js?v=31', 'slnko.html', 'nebo.html', 'plan.html', 'css/plan.css?v=31', 'js/plan.js?v=31', 'dennik.html', 'css/diary.css?v=31', 'js/diary.js?v=31', 'js/dennik.js?v=31', 'css/sky.css?v=31', 'js/sky-data.js?v=31', 'js/sky.js?v=31', 'css/sun.css?v=31', 'js/sun.js?v=31', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('zore-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
