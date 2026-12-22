@@ -301,5 +301,49 @@ const Model = (() => {
     return { days, best };
   }
 
-  return { loadOne, loadMany, analyse, levelsAt, LEVELS, PATH_KM, EVENTS, dirName, kpReady, getJSON };
+  // ---------- Istota: to isté skóre z piatich nezávislých modelov ----------
+  const MODELS = [['icon', 'ICON', 'Nemecko'], ['ecmwf', 'ECMWF', 'Európa'], ['gfs', 'GFS', 'USA'], ['mf', 'ARPEGE', 'Francúzsko'], ['uk', 'UKMO', 'Británia']];
+  // ECMWF má prízemné údaje v jemnom variante, výškové hladiny len v 0,25°
+  const SRC = { icon: ['icon_seamless'], ecmwf: ['ecmwf_ifs', 'ecmwf_ifs025'], gfs: ['gfs_seamless'], mf: ['meteofrance_seamless'], uk: ['ukmo_seamless'] };
+  const ALL = Object.values(SRC).flat();
+  const has = a => Array.isArray(a) && a.some(x => x != null);
+  function pickModel(h, k, vars) {
+    const o = {}; for (const v of vars) o[v] = SRC[k].map(m => h[`${v}_${m}`]).find(has) || h.time.map(() => null);
+    return o;
+  }
+  async function loadModels(F) {
+    const { loc } = F, q = `${baseQuery(F.tz)}&models=${ALL}`, pts = [...pathPoints(loc, F.azR), ...pathPoints(loc, F.azS)];
+    const [raw, p] = await Promise.all([
+      getJSON(`${API}?latitude=${loc.lat}&longitude=${loc.lon}&elevation=${loc.elev}&hourly=${HOURLY}&wind_speed_unit=ms${q}`),
+      getJSON(`${API}?latitude=${pts.map(x => x[0])}&longitude=${pts.map(x => x[1])}&hourly=${PATH_VARS}${q}`)]);
+    const out = {}; // dátum + udalosť → { model: skóre }
+    for (const [k] of MODELS) {
+      const h = pickModel(raw.hourly, k, HOURLY), path = p.map(x => pickModel(x.hourly, k, PATH_VARS.split(',')));
+      if (!has(h.cloud_cover)) continue;
+      LEVELS.forEach(l => { const c = h[`cloud_cover_${l}hPa`], g = h[`geopotential_height_${l}hPa`] = h[`geopotential_height_${l}hPa`].slice(); c.forEach((x, j) => { if (x == null) g[j] = null; }); });
+      const M = { ...F, h, t: raw.hourly.time.map(s => s * 1000), pathR: path.slice(0, NP), pathS: path.slice(NP) };
+      const full = (a, from, to) => { for (let j = Math.floor(fIdx(M, from)); j <= Math.ceil(fIdx(M, to)); j++) if (a[j] == null) return false; return true; };
+      for (const d of analyse(M).days) for (const e of d.ev) {
+        if (e.score == null || e.kind === 'aurora') continue;
+        const w = e.window || [e.at, e.at];
+        if (!full(h.cloud_cover, w[0], w[1] - (e.window ? 36e5 : 0))) continue; // model tak ďaleko nedovidí
+        if (e.kind === 'color' && !(e.key === 'r' ? M.pathR : M.pathS).every(x => full(x.cloud_cover_low, e.at, e.at))) continue;
+        if (e.kind === 'fog' && !full(h.visibility, e.at, e.at)) continue; // bez dohľadnosti by skóre nebolo porovnateľné
+        // na vrchu treba vidieť aj vrstvu nad ním, inak model nespozná, že vrch je v mraku
+        if (e.kind === 'fog' && loc.elev > 400 && !levelsAt(M, Math.round(fIdx(M, e.at))).some(o => o.z > loc.elev + 50 && o.z < loc.elev + 900)) continue;
+        (out[d.date + e.key] ||= {})[k] = e.score;
+      }
+    }
+    return out;
+  }
+  // koľko modelov vyjde do 20 bodov od nášho skóre
+  function confidence(F, day, e) {
+    const m = F.ens && F.ens[day.date + e.key]; if (!m || e.score == null) return null;
+    const list = MODELS.filter(([k]) => m[k] != null).map(([k, name, from]) => ({ name, from, score: m[k], ok: Math.abs(m[k] - e.score) <= 20 }));
+    if (list.length < 3) return null;
+    const agree = list.filter(x => x.ok).length, share = agree / list.length, s = list.map(x => x.score).sort((a, b) => a - b);
+    return { list, agree, n: list.length, level: share >= 0.8 ? 2 : share >= 0.6 ? 1 : 0, mid: s.length % 2 ? s[s.length >> 1] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2) };
+  }
+
+  return { loadModels, confidence, loadOne, loadMany, analyse, levelsAt, LEVELS, PATH_KM, EVENTS, dirName, kpReady, getJSON };
 })();

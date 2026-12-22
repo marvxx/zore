@@ -12,8 +12,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="css/app.css?v=29">
-<link rel="stylesheet" href="css/plan.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
+<link rel="stylesheet" href="css/plan.css?v=30">
 <script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
@@ -46,6 +46,7 @@
   <h2>Ako to čítať</h2>
   <div class="terms">
     <details id="t-skore"><summary>Skóre</summary><p>Odhad šance, že podmienky budú fotogenické. 0–39 % slabé, 40–64 % slušné, od 65 % výborné. Počíta sa z modelovej predpovede počasia, je to pravdepodobnosť, nie záruka.</p></details>
+    <details id="t-istota"><summary>Istota predpovede</summary><p>To isté skóre spočítame z piatich nezávislých modelov počasia: nemeckého, európskeho, amerického, francúzskeho a britského. Keď aspoň štyri z piatich vyjdú do 20 bodov od nášho skóre, istota je <b>vysoká</b>, pri troch <b>stredná</b>, inak <b>nízka</b>. Vysoká istota znamená, že sa modely zhodujú, nie že majú určite pravdu. Naše skóre vychádza na Slovensku najmä z nemeckého modelu, ostatné ho kontrolujú. Rannú hmlu vedia porovnať najviac tri modely a na vysokých vrchoch istotu hmly niekedy neukážeme. Pri polárnej žiare istotu neukazujeme, tam rozhoduje aktivita Slnka.</p></details>
     <details id="t-farby"><summary>Farebný východ a západ</summary><p>Obloha zahorí, keď nízke slnko zospodu nasvieti mraky nad vami. Treba naraz dve veci: stredné a vysoké mraky ako „plátno“ a voľný obzor smerom k slnku, aby sa k nim svetlo dostalo.<br><b>Ako počítame:</b> oblačnosť hore (ideálne 30–70 %), nízka oblačnosť nad vami a oblačnosť v bodoch 35, 110 a 220 km smerom k slnku. Hodnoty sa interpolujú presne na minútu východu či západu.</p></details>
     <details id="t-platno"><summary>Plátno a priezor</summary><p><b>Plátno</b> je stredná a vysoká oblačnosť, na ktorej sa farby zobrazia. Bez nej je obloha len čisto zlatá, pri úplnom zatiahnutí sa svetlo pod mraky nedostane. <b>Priezor</b> je voľný pás oblohy pri obzore smerom k slnku – ak tam ležia nízke mraky, lúče sa zastavia skôr, ako nasvietia mraky nad vami.</p></details>
     <details id="t-vrstvy"><summary>Nízka, stredná a vysoká oblačnosť</summary><p>Nízka do 2 km (slohy, hmla, šedá deka), stredná 2–6 km (altokumuly, „baránky“), vysoká nad 6 km (cirry, riasy). Pre farby sú najlepšie stredné a vysoké mraky, nízke skôr zakrývajú.</p></details>
@@ -66,10 +67,10 @@
   <p><button class="theme" id="theme" type="button">Prepnúť svetlý / tmavý režim</button></p>
 </footer>
 </div>
-<script src="js/config.js?v=29"></script>
-<script src="js/astro.js?v=29"></script>
-<script src="js/data.js?v=29"></script>
-<script src="js/model.js?v=29"></script>
-<script src="js/app.js?v=29"></script>
+<script src="js/config.js?v=30"></script>
+<script src="js/astro.js?v=30"></script>
+<script src="js/data.js?v=30"></script>
+<script src="js/model.js?v=30"></script>
+<script src="js/app.js?v=30"></script>
 </body>
 </html>

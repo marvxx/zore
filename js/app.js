@@ -60,6 +60,9 @@
       saveF(F); apply(F, null);
       try { localStorage.setItem('zore-loc', JSON.stringify(F.loc)); } catch (e) { }
       if (st.mapStarted) loadMap();
+      Model.loadModels(F).then(ens => { // istota sa dopočíta na pozadí
+        F.ens = ens; saveF(F); if (st.F === F) render(false);
+      }).catch(() => { });
     } catch (e) {
       done = true; if (st.req !== req) return;
       if (old && showOld(e.message)) return;
@@ -96,9 +99,10 @@
     const best = A.best && A.best.score >= 40
       ? `Najlepšia šanca: <b>${esc(A.best.day.toLowerCase())} ${esc(A.best.name.toLowerCase())} ${A.best.score} %</b>`
       : 'Najbližšie tri dni tu na výnimočné podmienky nevyzerá.';
+    const bc = A.best && A.best.score >= 40 && Model.confidence(F, A.days[+A.best.id[0]], A.best);
     $('#app').innerHTML = `
       <div class="place"><h1>${esc(loc.name)}</h1><div class="meta tnum">${Math.round(loc.elev)} m n. m.${area}
-        ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div>${st.stale ? `<p class="stale">Uložená predpoveď z ${fmtD(st.stale.ts, tz)} ${fmtT(st.stale.ts, tz)} · ${esc(st.stale.note)}</p>` : ''}<p class="best">${best}</p></div>
+        ${isPreset(loc) ? '' : `<button type="button" class="fav" data-fav aria-pressed="${isFav(loc)}">${isFav(loc) ? '★ V mape · odobrať' : '☆ Pridať do mapy'}</button>`}</div>${st.stale ? `<p class="stale">Uložená predpoveď z ${fmtD(st.stale.ts, tz)} ${fmtT(st.stale.ts, tz)} · ${esc(st.stale.note)}</p>` : ''}<p class="best">${best}${bc ? ` · istota ${SURE[bc.level]}` : ''}</p></div>
       <div class="days">${A.days.map((d, i) => {
         const top = d.ev.filter(e => e.score != null && !e.past).reduce((a, e) => !a || e.score > a.score ? e : a, null);
         return `<button type="button" data-day="${i}" aria-pressed="${i === st.day}"><b>${d.label}</b><small>${fmtD(d.date, tz)}</small><i style="color:${top ? scoreCol(top.score) : 'var(--mute)'}">${top ? 'až ' + top.score + ' %' : '–'}</i></button>`;
@@ -112,7 +116,20 @@
     }
   }
 
+  const SURE = ['nízka', 'stredná', 'vysoká'];
+  const conf = e => e.past ? null : Model.confidence(st.F, st.A.days[+e.id[0]], e);
+  function models(e, c) {
+    const d = c.mid - e.score;
+    const say = c.level === 2 ? 'Modely sa zhodujú, na toto číslo sa dá spoľahnúť viac.'
+      : d <= -15 ? `Väčšina modelov je opatrnejšia, v strede okolo ${c.mid} %.`
+      : d >= 15 ? `Väčšina modelov je optimistickejšia, v strede okolo ${c.mid} %.`
+      : 'Modely sa rozchádzajú, pozrite to znova bližšie k termínu.';
+    return `<div class="mods"><h4>Istota ${SURE[c.level]}: ${c.agree} z ${c.n} modelov vychádza podobne</h4><p>${say}</p>
+      ${c.list.map(m => `<div class="mod"><span>${m.name} <small>${m.from}</small></span><span class="mb"><i style="width:${m.score}%;background:${scoreCol(m.score)}"></i><u style="left:${e.score}%"></u></span><b class="tnum">${m.score} %</b></div>`).join('')}
+      <small class="modn">Zvislá čiarka je naše skóre ${e.score} %.</small></div>`;
+  }
   function eventCard(e, k, tz, anim) {
+    const cf = conf(e);
     const open = e.id === st.sel, c = scoreCol(e.score);
     let time = e.at ? fmtT(e.at, tz) : '';
     if (e.sub) time = e.sub.replace('ráno', e.at ? fmtT(e.at, tz) : 'ráno');
@@ -121,10 +138,10 @@
     if (e.kind === 'aurora' && e.best) time = `najlepšie okolo ${fmtT(e.best, tz)}`;
     if (e.past) time += ' · už prebehlo';
     const det = open ? `<div class="det">${e.fig ? `<div class="fig"><svg id="fig" role="img" aria-label="Graf: ${esc(e.name)}"></svg></div>` : ''}
-      <ul class="why">${e.why.map(([cls, t]) => `<li class="${cls}">${esc(t)}</li>`).join('')}</ul>
+      <ul class="why">${e.why.map(([cls, t]) => `<li class="${cls}">${esc(t)}</li>`).join('')}</ul>${cf ? models(e, cf) : ''}
       <details class="how"><summary>Ako čítať graf</summary><p>${CAPTION[e.kind]} <a href="#${HELP[e.kind]}" data-term="${HELP[e.kind]}">Viac o pojme</a></p></details></div>` : '';
     return `<div class="card ev${open ? ' open' : ''}${e.past ? ' past' : ''}" style="--c:${c};--w:${e.score}%;--k:${anim ? k : 0}">
-      <button type="button" data-id="${e.id}" aria-expanded="${open}"><span class="n"><b>${esc(e.name)}</b><small class="tnum">${esc(time)}</small></span>
+      <button type="button" data-id="${e.id}" aria-expanded="${open}"><span class="n"><b>${esc(e.name)}</b><small class="tnum">${esc(time)}</small>${cf ? `<small class="sure l${cf.level}"><i></i><i></i><i></i> istota ${SURE[cf.level]}</small>` : ''}</span>
       <span class="s"><b class="tnum">${e.score} %</b><small>${scoreWord(e.score)}</small></span>
       <span class="bar">${anim ? '<i></i>' : '<i style="animation:none"></i>'}</span></button>${det}</div>`;
   }
