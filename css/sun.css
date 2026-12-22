@@ -89,3 +89,4 @@ body.camopen{overflow:hidden}
 .trend svg{width:13px;height:17px;display:block}
 .trend.up{color:#4cd47e}
 .trend.down{color:#ff4d5e}
+.plink{display:inline-flex;align-items:center;text-decoration:none;color:inherit}

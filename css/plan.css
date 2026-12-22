@@ -1,0 +1,30 @@
+/* ZORE – Plánovač záberu */
+.pfields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pfields button{display:grid;gap:2px;text-align:left;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
+.pfields button[aria-pressed=true]{border-color:var(--dawn1);box-shadow:inset 0 0 0 1px var(--dawn1)}
+.pfields small{color:var(--mute);font-size:12.5px}
+.pfields b{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfind{position:relative;margin-top:8px;z-index:20}
+.pfind input{width:100%;box-sizing:border-box;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 14px;font-size:16px}
+.phits{position:absolute;top:52px;left:0;right:0;max-height:46vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.phits button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px}
+.phits small{color:var(--mute);text-align:right}.phits p{margin:0;padding:12px 14px;color:var(--mute)}.phits .osm span{color:var(--mid)}
+.pmap{height:min(46vh,420px);margin-top:8px}
+.maphint{position:absolute;left:10px;top:10px;max-width:calc(100% - 80px);background:rgba(11,14,22,.8);color:#fff;font-size:12.5px;padding:6px 10px;border-radius:9px;pointer-events:none}
+.pbuild{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:14.5px}
+.pbuild input{width:64px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);text-align:center;font-size:16px}
+.pbuild small{color:var(--mute)}
+.planout{margin-top:12px}
+.warn{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:14px;color:var(--hi)}
+.planh{margin:22px 0 0}.planh small{font:400 14px system-ui,sans-serif;color:var(--mute)}
+.planlist{margin-top:12px;padding:0 16px}
+.phit{border-top:1px solid var(--line)}.phit:first-child{border-top:0}
+.phit>button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;padding:12px 0;color:inherit}
+.phit .pic{font-size:22px;flex:none}.phit .lab{flex:1;min-width:0}
+.phit .lab b{font-size:15.5px}.phit .lab small{display:block;color:var(--mute);font-size:13px;line-height:1.35;margin-top:2px}
+.phit .star{font-style:normal;color:var(--hi)}
+.ptime{font-size:18px;white-space:nowrap}
+.pshot{display:block;width:100%;max-width:560px;margin:0 auto;border-radius:12px}
+.phit .hint{margin:8px 0 14px}
+.linkcard{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:22px 0;text-decoration:none;color:var(--ink)}
+.linkcard span{font-size:26px}.linkcard b{display:block}.linkcard small{color:var(--mute)}

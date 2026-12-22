@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZORE – Plánovač záberu</title>
+<meta name="theme-color" content="#0b0e16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/sun.css?v=29">
+<link rel="stylesheet" href="css/sky.css?v=29">
+<link rel="stylesheet" href="css/plan.css?v=29">
+<script>try{const t=localStorage.getItem('zore-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="sunpage">
+<div class="wrap">
+<header class="sunhead">
+  <a class="back" href="./" aria-label="Späť na predpoveď"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>ZORE</a>
+  <div class="sunplace"><b>Plánovač záberu</b><small id="pmeta">Mesiac alebo Slnko za hradom či vrchom</small></div>
+  <button id="sgeo" type="button" class="iconbtn" aria-label="Moja poloha" title="Moja poloha"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="1.6" fill="currentColor"/><path d="M11 1v4M11 17v4M1 11h4M17 11h4"/></svg></button>
+</header>
+
+<div class="pfields" role="group" aria-label="Čo nastavujete">
+  <button type="button" data-field="from"><small>📍 Fotím z</small><b>–</b></button>
+  <button type="button" data-field="to"><small>🎯 Cieľ</small><b>–</b></button>
+</div>
+<div class="pfind">
+  <input id="pq" type="search" autocomplete="off" enterkeyhint="search" aria-label="Hľadať miesto">
+  <div id="phits" class="phits" hidden></div>
+</div>
+<div id="pmap" class="card mapcard pmap">
+  <div id="ptiles" class="tiles"></div>
+  <svg id="psvg" class="mapsvg"></svg>
+  <span id="maphint" class="maphint"></span>
+  <div class="zoom"><button type="button" id="pin" aria-label="Priblížiť">+</button><button type="button" id="pout" aria-label="Oddialiť">−</button></div>
+  <small class="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)</small>
+</div>
+<label class="pbuild">Výška stavby na cieli <input id="build" type="text" inputmode="decimal" placeholder="0"> m <small>veža, kostol; pri vrchu nechajte 0</small></label>
+
+<div id="plan" class="planout"></div>
+
+<details class="how card">
+  <summary>Ako to používať</summary>
+  <p><b>1.</b> Ťuknite na <b>📍 Fotím z</b> a vyberte miesto hľadaním, na mape alebo tlačidlom polohy hore. <b>2.</b> Ťuknite na <b>🎯 Cieľ</b> a vyberte hrad, vrch či kostol. Presný bod nájdete najlepšie priblížením mapy.</p>
+  <p><b>★ Najlepšie</b> sú dni, keď je Mesiac či Slnko tesne za cieľom. Pri Mesiaci navyše počas súmraku alebo takmer v splne, keď je na zábere vidno Mesiac aj krajinu.</p>
+  <p><b>Veľkosť Mesiaca:</b> čím ďalej od cieľa stojíte a čím dlhší objektív máte, tým väčší Mesiac vedľa neho bude. Pri 200 mm na plnom formáte zaberie asi 1/13 výšky fotky, pri 600 mm asi 1/4.</p>
+  <p><b>Presnosť:</b> poloha Mesiaca a Slnka je overená podľa NASA. Rozhoduje preto najmä to, ako presne označíte obe miesta. Stromy a domy vo výhľade appka nepozná. Oblačnosť si overte v predpovedi pár dní vopred.</p>
+  <p>Výšky terénu: Terrain Tiles (Mapzen, AWS) z dát SRTM a EU-DEM (Copernicus).</p>
+</details>
+</div>
+<script src="js/astro.js?v=29"></script>
+<script src="js/horizon.js?v=29"></script>
+<script src="js/data.js?v=29"></script>
+<script src="js/plan.js?v=29"></script>
+</body>
+</html>

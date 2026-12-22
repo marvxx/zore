@@ -124,6 +124,33 @@ const Horizon = (() => {
     const s = set && [...list].reverse().find(v => !v.close && v.e <= set + PAD && (!rise || rise > set || v.e > rise - PAD));
     return { rise: r ? info(r.s) : null, set: s ? info(s.e) : null, list };
   }
+  // ---------- výhľad na jeden cieľ (plánovač) ----------
+  const mem = new Map(); // dlaždice držané v pamäti stránky
+  function tile(z, x, y) {
+    const k = `${z}/${x}/${y}`;
+    if (!mem.has(k)) mem.set(k, fetch(URL_T(z, x, y)).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(decode).catch(e => { mem.delete(k); throw e; }));
+    return mem.get(k);
+  }
+  async function elevAt(lat, lon, z = 12) {
+    let [x, y] = world(lat, lon, z); x -= 0.5; y -= 0.5;
+    const x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0, g = async (i, j) => (await tile(z, i >> 8, j >> 8))[(j & 255) * 256 + (i & 255)];
+    const [a, b, c, d] = await Promise.all([g(x0, y0), g(x0 + 1, y0), g(x0, y0 + 1), g(x0 + 1, y0 + 1)]);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+  const best = (ground, elev) => elev > -500 && Math.abs(elev - ground) < 120 ? Math.max(ground, elev) : ground;
+  // smer, vzdialenosť a zdanlivá výška cieľa z miesta fotenia; front = najvyšší kopec pred cieľom
+  async function sight(from, to, build = 0) {
+    const p1 = from.lat * RAD, p2 = to.lat * RAD, dl = (to.lon - from.lon) * RAD;
+    const az = (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / RAD + 360) % 360;
+    const dist = 2 * RE * Math.asin(Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2));
+    const eye = best(await elevAt(from.lat, from.lon), from.elev) + 1.7, foot = best(await elevAt(to.lat, to.lon), to.elev);
+    const ang = (e, d) => Math.atan((e - eye - d * d * BEND / (2 * RE)) / d) / RAD, alt = ang(foot + build, dist);
+    const z = dist < 15000 ? 12 : 10, end = dist - Math.max(150, dist * 0.03), n = Math.min(400, Math.max(10, Math.round(end / 40)));
+    const pts = []; for (let i = 0; i <= n; i++) { const d = 120 + (end - 120) * i / n; if (d > 0 && d < end + 1) pts.push(d); }
+    const es = await Promise.all(pts.map(d => { const [la, lo] = dest(from.lat, from.lon, az, d); return elevAt(la, lo, z); }));
+    let front = -9, frontKm = 0; es.forEach((e, i) => { const a = ang(e, pts[i]); if (a > front) { front = a; frontKm = pts[i] / 1000; } });
+    return { az, dist, eye, foot, alt, base: ang(foot, dist), front, frontKm };
+  }
   // načítanie pre stránku: hneď uložený obzor, inak stiahnuť; prvé miesto chvíľu počká, či ho nenahradí GPS
   function loader(onReady) {
     let timer = null, first = true, cur = null;
@@ -137,5 +164,5 @@ const Horizon = (() => {
       first = false; return me;
     };
   }
-  return { get, saved, loader, riseSet, at, kmAt, over, visible, N };
+  return { sight, refr, get, saved, loader, riseSet, at, kmAt, over, visible, N };
 })();
