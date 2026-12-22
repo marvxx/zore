@@ -205,23 +205,45 @@
   }
 
   // ---------------- webkamery (Windy) ----------------
-  let camTimer = null, camFor = null;
+  let camTimer = null, camFor = null, camList = [];
+  // prehrávač kamery priamo v appke
+  const web = u => /^https?:\/\//i.test(u || '') ? u : '';
+  function openPlayer(w) {
+    const p = w.player || {}, modes = [['live', 'Naživo'], ['day', 'Posledný deň'], ['month', 'Mesiac']].filter(([k]) => web(p[k]));
+    if (!modes.length) return false;
+    const d = document.createElement('dialog'); d.className = 'player';
+    const own = web(w.urls && w.urls.provider), direct = /\.m3u8(\?|$)/i.test(own) ? '' : own; // holý video tok nie je stránka
+    d.innerHTML = `<div class="ptop"><b>${esc(w.title)}</b><button type="button" data-x aria-label="Zavrieť">✕</button></div>
+      <div class="pbox"><iframe allow="autoplay; fullscreen" allowfullscreen title="${esc(w.title)}"></iframe></div>
+      <div class="seg" role="group" aria-label="Záznam">${modes.map(([k, t]) => `<button type="button" data-m="${k}">${t}</button>`).join('')}</div>
+      ${p.live ? '<p class="note">Ak živý obraz nejde, prevádzkovateľ ho vypol – skúste Posledný deň.</p>' : '<p class="note">Živý prenos tejto kamery Windy neponúka, ukazujeme zábery za posledný deň.</p>'}
+      <p class="note">${direct ? `<a href="${esc(direct)}" target="_blank" rel="noopener">Stránka prevádzkovateľa</a> · ` : ''}<a href="${esc(web(w.urls && w.urls.detail) || 'https://www.windy.com/webcams/' + w.webcamId)}" target="_blank" rel="noopener">Otvoriť na Windy.com</a></p>`;
+    const set = k => { d.classList.toggle('live', k === 'live'); d.querySelector('iframe').src = k === 'live' && /^\d+$/.test(w.webcamId) ? `https://webcams.windy.com/webcams/stream/${w.webcamId}` : p[k]; /* prehrávač „live“ by obraz otvoril až v novom okne */ d.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === k)); };
+    d.addEventListener('click', ev => { const m = ev.target.closest('[data-m]'); if (m) set(m.dataset.m); else if (ev.target === d || ev.target.closest('[data-x]')) d.close(); });
+    d.addEventListener('close', () => d.remove()); // odstránením sa zastaví aj video
+    document.body.append(d); set(modes[0][0]); d.showModal(); return true;
+  }
+  $('#cams').addEventListener('click', ev => {
+    const a = ev.target.closest('[data-cam]'); if (!a || ev.metaKey || ev.ctrlKey) return;
+    if (camList[+a.dataset.cam] && openPlayer(camList[+a.dataset.cam])) ev.preventDefault();
+  });
   const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'práve teraz' : m < 60 ? `pred ${m} min` : m < 1440 ? `pred ${Math.round(m / 60)} h` : `pred ${Math.round(m / 1440)} d`; };
   async function loadCams(loc) {
     const box = $('#cams'); clearTimeout(camTimer); camFor = loc;
     if (typeof WINDY_KEY === 'undefined' || !WINDY_KEY) { box.innerHTML = ''; box.hidden = true; return; }
     box.hidden = false;
-    const head = '<h2>Ako to tam vyzerá teraz</h2>', credit = '<p class="note">Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>. Ťuknutím otvoríte záznam.</p>';
+    const head = '<h2>Ako to tam vyzerá teraz</h2>', credit = '<p class="note">Webkamery: <a href="https://www.windy.com/webcams" target="_blank" rel="noopener">Windy.com</a>. Ťuknutím otvoríte živý obraz, ak ho kamera má, inak zábery za posledný deň.</p>';
     if (!box.innerHTML) box.innerHTML = head + '<p class="msg">Hľadám webkamery…</p>';
     try {
-      const r = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${loc.lat},${loc.lon},30&include=images,location,urls&limit=12&lang=sk`, { headers: { 'x-windy-api-key': WINDY_KEY } });
+      const r = await fetch(`https://api.windy.com/webcams/api/v3/webcams?nearby=${loc.lat},${loc.lon},30&include=images,location,urls,player&limit=12&lang=sk`, { headers: { 'x-windy-api-key': WINDY_KEY } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json(); if (camFor !== loc) return;
       const cams = (d.webcams || []).filter(w => w.status === 'active' && w.images && w.images.current && w.location)
         .map(w => ({ ...w, km: Astro.distanceKm(loc.lat, loc.lon, w.location.latitude, w.location.longitude) }))
-        .sort((a, b) => a.km - b.km).slice(0, 4);
-      box.innerHTML = head + (cams.length ? `<div class="cams">${cams.map(w => `<a class="card cam" href="${esc((w.urls && w.urls.detail) || 'https://www.windy.com/webcams/' + w.webcamId)}" target="_blank" rel="noopener">
-        <img src="${esc(w.images.current.preview)}" alt="${esc(w.title)}" loading="lazy" width="400" height="225">
+        .sort((a, b) => a.km - b.km).slice(0, 8);
+      camList = cams;
+      box.innerHTML = head + (cams.length ? `<div class="cams">${cams.map((w, i) => `<a class="card cam" data-cam="${i}" href="${esc((w.urls && w.urls.detail) || 'https://www.windy.com/webcams/' + w.webcamId)}" target="_blank" rel="noopener">
+        <img src="${esc(w.images.current.preview)}" alt="${esc(w.title)}" loading="lazy" width="400" height="225">${w.player && w.player.live ? '<em>NAŽIVO</em>' : ''}
         <span>${esc(w.title)}</span><small>${w.km < 1 ? 'priamo na mieste' : Math.round(w.km) + ' km'}${w.lastUpdatedOn ? ' · ' + ago(w.lastUpdatedOn) : ''}</small></a>`).join('')}</div>` : '<p class="msg">Do 30 km tu nie je žiadna webkamera.</p>') + credit;
       camTimer = setTimeout(() => loadCams(loc), 9 * 6e4); // odkazy na obrázky Windy po čase expirujú
     } catch (e) { if (camFor === loc) box.innerHTML = head + '<p class="msg">Webkamery sa teraz nepodarilo načítať.</p>'; }
